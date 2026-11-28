@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/blocktext"
+	"github.com/AOShei/go-fast-core/clean"
 )
 
 // flowKind says where the blocks of a flow go.
@@ -39,8 +41,13 @@ type flow struct {
 	parent *flow
 	shape  *shape // the shape a text box belongs to, if any
 
-	text      []byte
-	runs      []run
+	// t builds the paragraph's text; one span is open while the
+	// characters' display reasons, style and link stay the same.
+	t       blocktext.Builder
+	cur     gofastcore.Span
+	curOpen bool
+	curSpan blocktext.Span
+
 	anchor    string
 	marker    *strbuf
 	pnLevel   int32
@@ -98,22 +105,21 @@ func (f *flow) add(c rune, g *group) {
 	if r.opts.Spans {
 		st, href = styleOf(&g.c), g.href
 	}
-	start := len(f.text)
-	f.text = appendRune(f.text, c)
-	if int64(len(f.text)) > r.cfg.Text.Left() {
+	sp := gofastcore.Span{Display: h, Style: st, Href: href}
+	if f.curOpen && f.cur != sp {
+		f.t.Close(f.curSpan)
+		f.curOpen = false
+	}
+	if !f.curOpen && (h != 0 || st != 0 || href != "") {
+		f.curSpan, f.cur, f.curOpen = f.t.Open(sp), sp, true
+	}
+	// RTF writes its white space as it stands: the text is kept, cleaned
+	// and its ligatures written as letters by core's blocktext.
+	f.t.Flags = clean.Ligatures
+	f.t.AppendRune(c, blocktext.Keep)
+	if int64(f.t.Len()) > r.cfg.Text.Left() {
 		r.textCut = true
 	}
-	if h == 0 && st == 0 && href == "" {
-		return
-	}
-	if n := len(f.runs); n > 0 {
-		last := &f.runs[n-1]
-		if last.end == start && last.hidden == h && last.style == st && last.href == href {
-			last.end = len(f.text)
-			return
-		}
-	}
-	f.runs = append(f.runs, run{start: start, end: len(f.text), hidden: h, style: st, href: href})
 }
 
 func styleOf(c *chr) gofastcore.Style {
@@ -185,7 +191,7 @@ func (f *flow) endPara(p para) { f.endParaAt(p, tableLevel(p)) }
 
 func (f *flow) endParaAt(p para, level int) {
 	f.flushDel()
-	text, spans, hidden := settle(f.text, f.runs)
+	text, spans, hidden := f.t.Finish()
 	marker := ""
 	hasMarker := f.marker != nil
 	if hasMarker {
@@ -219,7 +225,7 @@ func (f *flow) endParaAt(p para, level int) {
 		}
 	}
 	f.after = f.after[:0]
-	f.text, f.runs, f.anchor, f.marker = f.text[:0], f.runs[:0], "", nil
+	f.anchor, f.marker = "", nil
 	f.pnLevel, f.pnOrdered = 0, 0
 }
 
@@ -321,11 +327,7 @@ func (f *flow) emit(b gofastcore.Block) {
 				b.Kind = gofastcore.KindFooter
 			}
 			b.Level, b.Ordered, b.Attrs = 0, false, nil
-			if b.Marker != "" {
-				b.Text = b.Marker + " " + b.Text
-				b.Spans = shiftSpans(b.Spans, len(b.Marker)+1)
-				b.Marker = ""
-			}
+			b.MarkerInText()
 		}
 		f.r.add(b)
 	case flowBox:
@@ -348,17 +350,9 @@ func (f *flow) emit(b gofastcore.Block) {
 	}
 }
 
-func shiftSpans(spans []gofastcore.Span, by int) []gofastcore.Span {
-	for i := range spans {
-		spans[i].Start += by
-		spans[i].End += by
-	}
-	return spans
-}
-
 // end finishes the flow: the paragraph left open and the tables.
 func (f *flow) end() {
-	if len(f.text) > 0 || f.marker != nil || len(f.del) > 0 {
+	if f.t.Len() > 0 || f.marker != nil || len(f.del) > 0 {
 		f.endPara(f.lastP)
 	}
 	f.finishTables()

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.0
+
+Pins go-fast-core v0.1.23 (after v0.1.13).
+
+- **The text of a paragraph is built by core's `blocktext`,** in place of
+  this library's own buffer and runs: RTF's white space kept as written,
+  one span open while the characters' display reasons, style and link
+  stay the same, ligatures written as letters. The label put into the
+  text of headers and footers, and the reasons of a hidden shape, use
+  core's `MarkerInText` and `SetDisplayWhole`.
+- **What changes in the output,** the builder's rules, the same in every
+  library that uses it. Over the corpus with spans on, against v0.3.0, 3
+  of 10,313 dev files change (and 1 of 3,414 held-out files): **a span
+  covers no white space at its ends**, so a bold "Definitions. " is
+  "Definitions.".
+- **Speed,** in instructions against v0.3.0, one thread, over the 70 RTF
+  dev files: +0.3 %.
+
 ## v0.3.0 (2026-11-27)
 
 - **Code pages are decoded by go-fast-core's `charset`** (core v0.1.13,

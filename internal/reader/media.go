@@ -78,34 +78,9 @@ func (r *reader) openShape(g *group) {
 const altCut = "picture and shape descriptions (wzDescription) are cut at"
 
 // displayWhole gives the whole of block b the reason d, taking it off the
-// spans and table regions that had it for part of the block.
-func displayWhole(b *gofastcore.Block, d gofastcore.Display) {
-	b.Display |= d
-	spans := b.Spans[:0]
-	for _, s := range b.Spans {
-		s.Display &^= d
-		if s.Display != 0 || s.Style != 0 || s.Href != "" {
-			spans = append(spans, s)
-		}
-	}
-	if len(spans) == 0 {
-		spans = nil
-	}
-	b.Spans = spans
-	if t := b.Table; t != nil {
-		regions := t.Display[:0]
-		for _, c := range t.Display {
-			c.Display &^= d
-			if c.Display != 0 {
-				regions = append(regions, c)
-			}
-		}
-		if len(regions) == 0 {
-			regions = nil
-		}
-		t.Display = regions
-	}
-}
+// spans and table regions that had it for part of the block (core's
+// SetDisplayWhole).
+func displayWhole(b *gofastcore.Block, d gofastcore.Display) { b.SetDisplayWhole(d) }
 
 // deliver puts a block after the paragraph being read in flow f.
 func (r *reader) deliver(f *flow, b gofastcore.Block) {

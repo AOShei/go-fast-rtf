@@ -203,7 +203,7 @@ func (r *reader) word(t token.Token) {
 		r.par(g)
 	case "sect", "page", "column":
 		if g.flow != nil && g.buf == nil && g.dest == dBody {
-			if len(g.flow.text) > 0 {
+			if g.flow.t.Len() > 0 {
 				g.flow.endPara(g.p)
 			}
 		}
@@ -358,7 +358,7 @@ func (r *reader) word(t token.Token) {
 		g.buf, g.dest = b, dBody
 		f := g.flow
 		g.onClose = func() {
-			if f != nil && len(f.text) == 0 && f.anchor == "" {
+			if f != nil && f.t.Len() == 0 && f.anchor == "" {
 				f.anchor = cleanText(b.String())
 				r.cutBuf(atBody, "bookmark names are cut at", b)
 			}

@@ -5,7 +5,7 @@ into the shared go-fast document model,
 [`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.3.0 (2026-11-27).** Built on go-fast-core v0.1.13
+**Status: v0.4.2 (2026-11-29).** Built on go-fast-core v0.1.27
 (schema 0.2).
 
 **Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory):
@@ -114,7 +114,11 @@ file states outright that its text is not shown. RTF declares this:
 | `no_ink` | none. RTF has no control that draws text with no paint: character colour (`\cf`) is a colour-table entry with no transparency, and outline, emboss and shadow effects still draw the letters |
 
 A hidden passage of a paragraph is a span with `display` set; a paragraph
-hidden throughout carries the reason on the block. In a table, a cell that
+hidden throughout carries the reason on the block. The span covers what the
+group hides, white space included, so that taking it out gives the text
+Word shows: `Closing{\v  hidden}.` gives "Closing.", and `Visible {\v
+secret} text.` gives "Visible  text.", with the two spaces the file keeps
+outside the group (go-fast-core v0.1.26). In a table, a cell that
 holds hidden text is a `Table.Display` region. A comment's or footnote's
 hidden passages are spans like a paragraph's. `RenderOptions.ExcludeDisplay`
 (the command's `-exclude-display`) leaves such text out of Markdown and

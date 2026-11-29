@@ -318,3 +318,29 @@ func TestHiddenWithItsSpace(t *testing.T) {
 		t.Errorf("displayed text %q", got)
 	}
 }
+
+// TestHiddenParagraphInNote checks that a paragraph hidden whole in a
+// footnote goes with the line break that sets it apart, so that taking
+// the spans out gives the note Word shows: the one before it, or for the
+// first paragraph the one after it.
+func TestHiddenParagraphInNote(t *testing.T) {
+	note := func(paras string) gofastcore.Block {
+		t.Helper()
+		doc := extract(t, `{\rtf1\ansi\pard Claim{\super\chftn}{\footnote`+paras+`}\par}`, &gofastcore.Options{Spans: true})
+		for _, b := range blocks(doc) {
+			if b.Kind == gofastcore.KindFootnote {
+				return b
+			}
+		}
+		t.Fatalf("no footnote: %s", dump(doc))
+		return gofastcore.Block{}
+	}
+	b := note(`\pard{\super\chftn} Seen\par\pard\v all unseen\par\pard\v0 seen again`)
+	if b.Text != "Seen\nall unseen\nseen again" || b.DisplayedText(gofastcore.DisplayHidden) != "Seen\nseen again" {
+		t.Errorf("middle: %q %+v shows %q", b.Text, b.Spans, b.DisplayedText(gofastcore.DisplayHidden))
+	}
+	b = note(`\pard\v all unseen\par\pard\v0 seen`)
+	if len(b.Spans) != 1 || b.Text[b.Spans[0].Start:b.Spans[0].End] != "all unseen\n" {
+		t.Errorf("first: %q %+v", b.Text, b.Spans)
+	}
+}

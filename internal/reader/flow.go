@@ -10,6 +10,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/blocktext"
 	"github.com/AOShei/go-fast-core/clean"
+	gofastcorehidden "github.com/AOShei/go-fast-core/hidden"
 )
 
 // flowKind says where the blocks of a flow go.
@@ -23,15 +24,6 @@ const (
 	flowFootnote                 // one footnote block
 	flowNote                     // one comment note
 )
-
-// run is a range of the paragraph's text with the same display reasons,
-// style and link. Text with none of them has no run.
-type run struct {
-	start, end int
-	hidden     gofastcore.Display
-	style      gofastcore.Style
-	href       string
-}
 
 // flow builds the paragraphs and tables of one stream of text: the body, a
 // header, a footnote, a text box.
@@ -368,7 +360,13 @@ func (f *flow) end() {
 func (f *flow) merge() (text string, spans []gofastcore.Span, hidden gofastcore.Display, rest []gofastcore.Block) {
 	f.end()
 	var buf []byte
-	var runs []run
+	var collected []gofastcore.Span
+	// A paragraph whose reasons cover it whole is not in the text the file
+	// shows, and nor is the line break that sets it apart: its span covers
+	// the line break before it, or for the first paragraph the one after
+	// it (first holds its reasons until then), so that taking the spans
+	// out gives the text shown (go-fast-core's rule).
+	var first gofastcore.Display
 	for _, b := range f.collected {
 		switch b.Kind {
 		case gofastcore.KindParagraph, gofastcore.KindHeading, gofastcore.KindListItem:
@@ -380,79 +378,45 @@ func (f *flow) merge() (text string, spans []gofastcore.Span, hidden gofastcore.
 		if b.Marker != "" {
 			t = b.Marker + " " + t
 		}
-		if len(buf) > 0 {
+		whole := b.DisplayWhole()
+		sep := len(buf) > 0
+		if sep {
 			buf = append(buf, '\n')
+			if first != 0 && whole == 0 {
+				collected = appendBreak(collected, len(buf)-1, first)
+			}
+			first = 0
+		} else {
+			first = whole
 		}
 		at := len(buf)
+		buf = append(buf, t...)
+		if whole != 0 {
+			start := at
+			if sep {
+				start--
+			}
+			collected = append(collected, gofastcore.Span{Start: start, End: len(buf), Display: whole})
+		}
 		if b.Marker != "" {
 			at += len(b.Marker) + 1
 		}
-		buf = append(buf, t...)
-		if whole := b.DisplayWhole(); whole != 0 {
-			runs = append(runs, run{start: len(buf) - len(t), end: len(buf), hidden: whole})
-		}
 		for _, s := range b.Spans {
-			runs = append(runs, run{start: s.Start + at, end: s.End + at, hidden: s.Display, style: s.Style, href: s.Href})
+			s.Start += at
+			s.End += at
+			collected = append(collected, s)
 		}
 	}
-	text, spans, hidden = settle(buf, runs)
-	return text, spans, hidden, rest
-}
-
-// settle trims the paragraph's text and turns its runs into spans. A
-// hidden reason that covers all of the text becomes a reason of the whole
-// block, which is how the model says it; one that covers part stays on
-// its spans.
-func settle(raw []byte, runs []run) (string, []gofastcore.Span, gofastcore.Display) {
-	from := len(raw) - len(bytes.TrimLeftFunc(raw, unicode.IsSpace))
-	to := len(bytes.TrimRightFunc(raw, unicode.IsSpace))
+	from := len(buf) - len(bytes.TrimLeftFunc(buf, unicode.IsSpace))
+	to := len(bytes.TrimRightFunc(buf, unicode.IsSpace))
 	if from >= to {
-		return "", nil, 0
+		return "", nil, 0, rest
 	}
-	text := raw[from:to]
-	if len(runs) == 0 {
-		return string(text), nil, 0
-	}
-	var all gofastcore.Display
-	spans := make([]gofastcore.Span, 0, len(runs))
-	for _, ru := range runs {
-		s := gofastcore.Span{Start: max(ru.start, from) - from, End: min(ru.end, to) - from, Display: ru.hidden, Style: ru.style, Href: ru.href}
-		if s.Start < s.End {
-			spans = append(spans, s)
-			all |= s.Display
-		}
-	}
-	whole := all
-	for bit := gofastcore.Display(1); bit != 0 && bit <= all; bit <<= 1 {
-		if all&bit == 0 {
-			continue
-		}
-		at := 0
-		for _, sp := range spans {
-			if sp.Display&bit == 0 {
-				continue
-			}
-			if sp.Start > at && len(bytes.TrimSpace(text[at:sp.Start])) > 0 {
-				whole &^= bit
-				break
-			}
-			at = max(at, sp.End)
-		}
-		if whole&bit != 0 && at < len(text) && len(bytes.TrimSpace(text[at:])) > 0 {
-			whole &^= bit
-		}
-	}
-	kept := spans[:0]
-	for _, sp := range spans {
-		sp.Display &^= whole
-		if sp.Display != 0 || sp.Style != 0 || sp.Href != "" {
-			kept = append(kept, sp)
-		}
-	}
-	if len(kept) == 0 {
-		kept = nil
-	}
-	return string(text), kept, all
+	// go-fast-core's Settle: styles and links trimmed of white space at
+	// their ends, display reasons kept as declared, and a reason that
+	// covers all of the text the block's.
+	spans, hidden = gofastcorehidden.Settle(collected, from, to, buf)
+	return string(buf[from:to]), spans, hidden, rest
 }
 
 // cleanText removes what may not be in extracted text and trims it.
@@ -735,4 +699,15 @@ func sanitizeMerges(in []gofastcore.Merge, rows, cols int) []gofastcore.Merge {
 		out = append(out, m)
 	}
 	return out
+}
+
+// appendBreak gives the line break at p to the reasons d of the paragraph
+// before it: it extends that paragraph's span when the last one recorded
+// ends at the break and says only d, or else is a span of its own.
+func appendBreak(spans []gofastcore.Span, p int, d gofastcore.Display) []gofastcore.Span {
+	if n := len(spans); n > 0 && spans[n-1].End == p && spans[n-1].Display == d && spans[n-1].Style == 0 && spans[n-1].Href == "" {
+		spans[n-1].End = p + 1
+		return spans
+	}
+	return append(spans, gofastcore.Span{Start: p, End: p + 1, Display: d})
 }

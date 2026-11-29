@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.4.2
+
+Pins go-fast-core v0.1.27 (after v0.1.26): the same builder, faster; no
+output changes with it.
+
+- **A paragraph hidden whole in a footnote, endnote or comment goes with
+  its line break.** A note's paragraphs are joined one a line; the span
+  of a paragraph hidden throughout now covers the line break before it
+  (the one after it, when it is the first), so a footnote "Seen", hidden
+  "all unseen", "seen again" shows "Seen\nseen again" without hidden
+  text, not with an empty line between. The joining used a copy of the
+  old rules of core's `hidden.Settle`; it now calls `Settle` itself, so
+  its spans follow core v0.1.26's rules (styles and links trimmed,
+  display reasons as declared).
+- The README states the rule for hidden spans, and its status line the
+  release.
+- Over the corpus with spans on, against v0.4.1: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes; none has a note with a
+  paragraph hidden whole.
+
 ## v0.4.1
 
 Pins go-fast-core v0.1.26 (after v0.1.23).

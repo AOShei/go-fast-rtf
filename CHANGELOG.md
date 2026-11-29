@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.4.1
+
+Pins go-fast-core v0.1.26 (after v0.1.23).
+
+- **Text without hidden content is the text Word shows** (core v0.1.26).
+  A hidden passage's span covers what the file hides, white space
+  included, and core's `DisplayedText` takes the spans out and nothing
+  else: `Visible {\v secret} text.` shows "Visible  text.", with the two
+  spaces the file keeps outside the hidden group, where it used to keep
+  one; and a hidden group that holds the space before its word,
+  `Closing{\v  hidden}.`, shows "Closing.", where it showed "Closing .".
+- **Styles and links cover no white space at their ends, no-break spaces
+  included** (core v0.1.26).
+- **Core v0.1.24 and v0.1.25** (`Cut`, `AppendClean`, `Pos`, a span
+  opened before a tab kept as written, `hidden.Settle` taking spans in
+  any order) change nothing here.
+- Over the corpus with spans on, against v0.4.0: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes. Speed over the 70 dev files,
+  CPU of the command: the same (0.17 to 0.19 s against 0.18 to 0.19 s).
+
 ## v0.4.0
 
 Pins go-fast-core v0.1.23 (after v0.1.13).

@@ -87,7 +87,10 @@ func TestDeclaredHidden(t *testing.T) {
 	if tb := bs[8].Table; len(tb.Display) != 1 || tb.Display[0].Row != 0 || tb.Display[0].Col != 1 {
 		t.Errorf("cells %+v", tb.Display)
 	}
-	if bs[0].DisplayedText(gofastcore.DisplayHidden) != "Visible text." {
+	// Both spaces are outside the hidden group, and RTF keeps white space
+	// as written: Word shows the two (core v0.1.26 takes the span out and
+	// nothing else).
+	if bs[0].DisplayedText(gofastcore.DisplayHidden) != "Visible  text." {
 		t.Errorf("displayed text %q", bs[0].DisplayedText(gofastcore.DisplayHidden))
 	}
 	checkNoRemovedWarnings(t, doc)
@@ -299,5 +302,19 @@ func TestCharactersKept(t *testing.T) {
 	words := extract(t, wrap(`\pard a\zwbo\zwnbo\zwj\zwnj\rtlmark\ltrmark b\par`), nil)
 	if got, want := blocks(words)[0].Text, "a"+string([]rune{0x200B, 0xFEFF, 0x200D, 0x200C, 0x200F, 0x200E})+"b"; got != want {
 		t.Errorf("control words: %+q, want %+q", got, want)
+	}
+}
+
+// TestHiddenWithItsSpace checks that a hidden group that holds the space
+// before its word goes with that space: the text without it is the text
+// Word shows (core v0.1.26).
+func TestHiddenWithItsSpace(t *testing.T) {
+	doc := extract(t, `{\rtf1\ansi\pard Closing{\v  hidden}.\par}`, &gofastcore.Options{Spans: true})
+	b := doc.Parts[0].Blocks[0]
+	if b.Text != "Closing hidden." || len(b.Spans) != 1 || b.Text[b.Spans[0].Start:b.Spans[0].End] != " hidden" {
+		t.Fatalf("%q %+v", b.Text, b.Spans)
+	}
+	if got := b.DisplayedText(gofastcore.DisplayHidden); got != "Closing." {
+		t.Errorf("displayed text %q", got)
 	}
 }

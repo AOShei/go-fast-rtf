@@ -1,7 +1,6 @@
 package reader
 
 import (
-	"bytes"
 	"strconv"
 	"strings"
 	"unicode"
@@ -23,15 +22,6 @@ const (
 	flowFootnote                 // one footnote block
 	flowNote                     // one comment note
 )
-
-// run is a range of the paragraph's text with the same display reasons,
-// style and link. Text with none of them has no run.
-type run struct {
-	start, end int
-	hidden     gofastcore.Display
-	style      gofastcore.Style
-	href       string
-}
 
 // flow builds the paragraphs and tables of one stream of text: the body, a
 // header, a footnote, a text box.
@@ -367,92 +357,20 @@ func (f *flow) end() {
 // pictures, notes), which follows it.
 func (f *flow) merge() (text string, spans []gofastcore.Span, hidden gofastcore.Display, rest []gofastcore.Block) {
 	f.end()
-	var buf []byte
-	var runs []run
+	// The paragraphs are lines of one text, joined by core's Lines: a
+	// paragraph hidden whole goes with the line break that sets it apart,
+	// so that taking the spans out gives the note shown.
+	var lines blocktext.Lines
 	for _, b := range f.collected {
 		switch b.Kind {
 		case gofastcore.KindParagraph, gofastcore.KindHeading, gofastcore.KindListItem:
+			lines.Add(b.Marker, b.Text, b.Spans, b.DisplayWhole())
 		default:
 			rest = append(rest, b)
-			continue
-		}
-		t := b.Text
-		if b.Marker != "" {
-			t = b.Marker + " " + t
-		}
-		if len(buf) > 0 {
-			buf = append(buf, '\n')
-		}
-		at := len(buf)
-		if b.Marker != "" {
-			at += len(b.Marker) + 1
-		}
-		buf = append(buf, t...)
-		if whole := b.DisplayWhole(); whole != 0 {
-			runs = append(runs, run{start: len(buf) - len(t), end: len(buf), hidden: whole})
-		}
-		for _, s := range b.Spans {
-			runs = append(runs, run{start: s.Start + at, end: s.End + at, hidden: s.Display, style: s.Style, href: s.Href})
 		}
 	}
-	text, spans, hidden = settle(buf, runs)
+	text, spans, hidden = lines.Finish()
 	return text, spans, hidden, rest
-}
-
-// settle trims the paragraph's text and turns its runs into spans. A
-// hidden reason that covers all of the text becomes a reason of the whole
-// block, which is how the model says it; one that covers part stays on
-// its spans.
-func settle(raw []byte, runs []run) (string, []gofastcore.Span, gofastcore.Display) {
-	from := len(raw) - len(bytes.TrimLeftFunc(raw, unicode.IsSpace))
-	to := len(bytes.TrimRightFunc(raw, unicode.IsSpace))
-	if from >= to {
-		return "", nil, 0
-	}
-	text := raw[from:to]
-	if len(runs) == 0 {
-		return string(text), nil, 0
-	}
-	var all gofastcore.Display
-	spans := make([]gofastcore.Span, 0, len(runs))
-	for _, ru := range runs {
-		s := gofastcore.Span{Start: max(ru.start, from) - from, End: min(ru.end, to) - from, Display: ru.hidden, Style: ru.style, Href: ru.href}
-		if s.Start < s.End {
-			spans = append(spans, s)
-			all |= s.Display
-		}
-	}
-	whole := all
-	for bit := gofastcore.Display(1); bit != 0 && bit <= all; bit <<= 1 {
-		if all&bit == 0 {
-			continue
-		}
-		at := 0
-		for _, sp := range spans {
-			if sp.Display&bit == 0 {
-				continue
-			}
-			if sp.Start > at && len(bytes.TrimSpace(text[at:sp.Start])) > 0 {
-				whole &^= bit
-				break
-			}
-			at = max(at, sp.End)
-		}
-		if whole&bit != 0 && at < len(text) && len(bytes.TrimSpace(text[at:])) > 0 {
-			whole &^= bit
-		}
-	}
-	kept := spans[:0]
-	for _, sp := range spans {
-		sp.Display &^= whole
-		if sp.Display != 0 || sp.Style != 0 || sp.Href != "" {
-			kept = append(kept, sp)
-		}
-	}
-	if len(kept) == 0 {
-		kept = nil
-	}
-	return string(text), kept, all
 }
 
 // cleanText removes what may not be in extracted text and trims it.

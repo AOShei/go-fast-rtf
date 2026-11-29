@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.2
+
+Pins go-fast-core v0.1.28 (after v0.1.26).
+
+- **The paragraphs of a footnote, endnote or comment are joined by
+  core's `blocktext.Lines`,** in place of this library's own joining,
+  which kept a copy of the old rules of core's `hidden.Settle`. A
+  paragraph hidden throughout now covers the line break that sets it
+  apart (the one before it, or after it when it is the first), so a
+  footnote "Seen", hidden "all unseen", "seen again" shows "Seen\nseen
+  again" without hidden text, not with an empty line between.
+- **A `\line` inside hidden text keeps the white space shown before it**
+  (core v0.1.28), and the line feed is hidden.
+- **The README** states the rule for hidden spans, with two examples,
+  and gives the release in its status line.
+- Over the corpus with spans on, against v0.4.1: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes.
+
 ## v0.4.1
 
 Pins go-fast-core v0.1.26 (after v0.1.23).

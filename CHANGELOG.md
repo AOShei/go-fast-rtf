@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.3
+
+Pins go-fast-core v0.1.31 (after v0.1.28).
+
+- **The pin alone.** v0.1.28 should not be released on: its
+  `blocktext.Append` takes time in the square of a run's length when
+  cleaning removes a character. This library writes its text one
+  character at a time (`AppendRune`), so it was never slow; but a
+  program that uses it with a library that requires an earlier core
+  would be built on v0.1.28, by this pin. v0.1.29 to v0.1.31 fix that, add `Lines.AddTable`,
+  rewrite `clean.Plain` with the same result, and keep `Append`'s text
+  off the heap; this library's output does not change.
+- Over the corpus with spans on, against v0.4.2: no dev file (of 10,313)
+  and no held-out file (of 3,414) changes. User-space instructions over
+  the 70 RTF dev files, one command run per file: 466.4 to 466.5 million
+  against 466.5 to 467.1 million, the same within the spread of runs.
+- The README's status line gives the release.
+
 ## v0.4.2
 
 Pins go-fast-core v0.1.28 (after v0.1.26).

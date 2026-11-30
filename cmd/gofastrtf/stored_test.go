@@ -14,7 +14,7 @@ import (
 	"github.com/AOShei/go-fast-core"
 )
 
-// TestStoredFlag checks every row of the -stored table in COMMAND_FLAGS.md.
+// TestStoredFlag checks every form of the -stored flag (go-fast-core's README, "Commands").
 func TestStoredFlag(t *testing.T) {
 	cases := []struct {
 		args  []string

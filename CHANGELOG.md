@@ -39,6 +39,10 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
     306 to 248 MB (-18.9%), 7.94 to 1.67 million allocations (-78.9%).
     A test reads the readers' sources and checks that every string in
     them that could name a control word is interned.
+  - The names are found in a hash table of the lexer's own, hashed on
+    a name's length and three of its bytes (1.35 probes on average),
+    where a map hashed every name read: 27.04 to 25.69 thousand million
+    instructions (-5.0%).
 
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same

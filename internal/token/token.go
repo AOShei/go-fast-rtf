@@ -508,80 +508,116 @@ func (l *Lexer) bin(t Token) Token {
 	return out
 }
 
-// words interns the names of the control words that the readers of this
+// names are the names of the control words that the readers of this
 // module (internal/reader and internal/htmlrtf) look for: every string
 // those packages hold that could be one, which TestNamesKnown checks. A
 // word with another name is one no reader reads, and its name is not
 // given: it would be allocated for nothing.
+var names = []string{
+	"ALPHA", "HYPERLINK", "IHDR", "INCLUDEPICTURE", "LINK", "Package",
+	"ROMAN", "Symbol", "TC", "Webdings", "Wingdings", "XE", "aftncn",
+	"aftnnalc", "aftnnar", "aftnnauc", "aftnnrlc", "aftnnruc", "aftnsep",
+	"aftnsepc", "alc", "alpha", "annotation", "ansi", "ansicpg", "arabic",
+	"atnauthor", "atndate", "atnid", "auc", "author", "b", "background",
+	"bin", "bkmkstart", "bullet", "buptim", "bytes", "c", "cardinalText",
+	"category", "cd", "cell", "cellx", "chftn", "chicago", "clmgf", "clmrg",
+	"clvmgf", "clvmrg", "cm", "colorschememapping", "colortbl", "column",
+	"comment", "company", "context", "cpg", "creatim", "cs", "d",
+	"datastore", "ddb", "decimal", "decimalEnclosedCircle", "decimalZero",
+	"deff", "deflang", "deleted", "dib", "dibitmap", "do", "doccomm", "docm",
+	"docvar", "docx", "dotm", "dotx", "dptxbxtext", "ds", "dy", "eight",
+	"eighteen", "eighteenth", "eighth", "eightieth", "eighty", "eleven",
+	"eleventh", "emdash", "emf", "emfblip", "emspace", "endash", "enspace",
+	"equation", "equations", "errors", "f", "fHidden", "fHorizRule",
+	"facingp", "fcharset", "ffl", "ffname", "field", "fifteen", "fifteenth",
+	"fifth", "fiftieth", "fifty", "filetbl", "first", "five", "fldinst",
+	"fldrslt", "fmt", "fonttbl", "footer", "footerf", "footerl", "footerr",
+	"footnote", "formfield", "fortieth", "forty", "four", "fourteen",
+	"fourteenth", "fourth", "fromhtml", "ftnalt", "ftncn", "ftnnalc",
+	"ftnnar", "ftnnauc", "ftnnrlc", "ftnnruc", "ftnsep", "ftnsepc", "gbk",
+	"generator", "gtextUNICODE", "header", "headerf", "headerl", "headerr",
+	"hl", "hlfr", "hlinkbase", "hlloc", "hlsrc", "hr", "htmlrtf", "htmltag",
+	"i", "ilvl", "info", "intbl", "io", "itap", "iv", "ix", "jpeg",
+	"jpegblip", "keywords", "l", "latentstyles", "lbr", "ldblquote",
+	"levellegal", "levelnfc", "levelnfcn", "levelnorestart", "levelstartat",
+	"leveltext", "lfolevel", "line", "list", "listid", "listlevel",
+	"listoverride", "listoverridestartat", "listoverridetable", "listtable",
+	"listtext", "lowerLetter", "lowerRoman", "lquote", "ls", "ltrmark", "m",
+	"mac", "macintosh", "macpict", "manager", "min", "mmath", "mo", "moMath",
+	"moMathPara", "nd", "nestcell", "nestrow", "nesttableprops", "nine",
+	"nineteen", "nineteenth", "ninetieth", "ninety", "ninth", "none",
+	"nonesttables", "nonshppict", "nosupersub", "objautlink", "objclass",
+	"objdata", "object", "objemb", "objhtml", "objicemb", "objlink",
+	"objname", "objocx", "objpub", "objsub", "one", "operator", "ordinal",
+	"ordinalText", "outlinelevel", "page", "par", "pard", "pc", "pca", "pdf",
+	"pgdsctbl", "pibFlags", "pich", "picprop", "pict", "picw", "pihlShape",
+	"plain", "pmmetafile", "pn", "pncard", "pndec", "png", "pngblip",
+	"pnlcltr", "pnlcrm", "pnlvl", "pnlvlblt", "pnlvlbody", "pnord", "pnordt",
+	"pntext", "pnucltr", "pnucrm", "pptm", "pptx", "printed", "printim",
+	"propname", "qmspace", "rd", "rdblquote", "result", "revauthdel",
+	"revdttmdel", "revised", "revtbl", "revtim", "rlc", "roman", "row",
+	"rquote", "rsidtbl", "rtf", "rtlmark", "ruc", "s", "sbasedon", "sec",
+	"second", "sect", "sectd", "seven", "seventeen", "seventeenth",
+	"seventh", "seventieth", "seventy", "shp", "shpgrp", "shpinst",
+	"shppict", "shprslt", "shptxt", "six", "sixteen", "sixteenth", "sixth",
+	"sixtieth", "sixty", "sn", "softline", "sort", "sp", "st", "staticval",
+	"strconv", "strike", "striked", "strings", "stylesheet", "sub",
+	"subject", "super", "sv", "tab", "tc", "tcn", "template", "ten", "tenth",
+	"th", "themedata", "third", "thirteen", "thirteenth", "thirtieth",
+	"thirty", "three", "time", "title", "titlepg", "trhdr", "trowd", "ts",
+	"twelfth", "twelve", "twentieth", "twenty", "two", "u", "uc", "ud", "ul",
+	"uld", "uldash", "uldashd", "uldashdd", "uldb", "ulhwave", "ulldash",
+	"ulnone", "ulth", "ulthd", "ulthdash", "ulthdashd", "ulthdashdd",
+	"ulthldash", "ululdbwave", "ulw", "ulwave", "unicode", "upperLetter",
+	"upperRoman", "upr", "userprops", "v", "wbitmap", "wmetafile", "wmf",
+	"wzDescription", "x", "xc", "xe", "xl", "xlsb", "xlsm", "xlsx",
+	"xmlnstbl", "yr", "zwbo", "zwj", "zwnbo", "zwnj",
+}
+
+// words is names by name, for the tests.
 var words = func() map[string]string {
-	m := map[string]string{}
-	for _, w := range []string{
-		"ALPHA", "HYPERLINK", "IHDR", "INCLUDEPICTURE", "LINK", "Package",
-		"ROMAN", "Symbol", "TC", "Webdings", "Wingdings", "XE", "aftncn",
-		"aftnnalc", "aftnnar", "aftnnauc", "aftnnrlc", "aftnnruc", "aftnsep",
-		"aftnsepc", "alc", "alpha", "annotation", "ansi", "ansicpg", "arabic",
-		"atnauthor", "atndate", "atnid", "auc", "author", "b", "background",
-		"bin", "bkmkstart", "bullet", "buptim", "bytes", "c", "cardinalText",
-		"category", "cd", "cell", "cellx", "chftn", "chicago", "clmgf", "clmrg",
-		"clvmgf", "clvmrg", "cm", "colorschememapping", "colortbl", "column",
-		"comment", "company", "context", "cpg", "creatim", "cs", "d",
-		"datastore", "ddb", "decimal", "decimalEnclosedCircle", "decimalZero",
-		"deff", "deflang", "deleted", "dib", "dibitmap", "do", "doccomm", "docm",
-		"docvar", "docx", "dotm", "dotx", "dptxbxtext", "ds", "dy", "eight",
-		"eighteen", "eighteenth", "eighth", "eightieth", "eighty", "eleven",
-		"eleventh", "emdash", "emf", "emfblip", "emspace", "endash", "enspace",
-		"equation", "equations", "errors", "f", "fHidden", "fHorizRule",
-		"facingp", "fcharset", "ffl", "ffname", "field", "fifteen", "fifteenth",
-		"fifth", "fiftieth", "fifty", "filetbl", "first", "five", "fldinst",
-		"fldrslt", "fmt", "fonttbl", "footer", "footerf", "footerl", "footerr",
-		"footnote", "formfield", "fortieth", "forty", "four", "fourteen",
-		"fourteenth", "fourth", "fromhtml", "ftnalt", "ftncn", "ftnnalc",
-		"ftnnar", "ftnnauc", "ftnnrlc", "ftnnruc", "ftnsep", "ftnsepc", "gbk",
-		"generator", "gtextUNICODE", "header", "headerf", "headerl", "headerr",
-		"hl", "hlfr", "hlinkbase", "hlloc", "hlsrc", "hr", "htmlrtf", "htmltag",
-		"i", "ilvl", "info", "intbl", "io", "itap", "iv", "ix", "jpeg",
-		"jpegblip", "keywords", "l", "latentstyles", "lbr", "ldblquote",
-		"levellegal", "levelnfc", "levelnfcn", "levelnorestart", "levelstartat",
-		"leveltext", "lfolevel", "line", "list", "listid", "listlevel",
-		"listoverride", "listoverridestartat", "listoverridetable", "listtable",
-		"listtext", "lowerLetter", "lowerRoman", "lquote", "ls", "ltrmark", "m",
-		"mac", "macintosh", "macpict", "manager", "min", "mmath", "mo", "moMath",
-		"moMathPara", "nd", "nestcell", "nestrow", "nesttableprops", "nine",
-		"nineteen", "nineteenth", "ninetieth", "ninety", "ninth", "none",
-		"nonesttables", "nonshppict", "nosupersub", "objautlink", "objclass",
-		"objdata", "object", "objemb", "objhtml", "objicemb", "objlink",
-		"objname", "objocx", "objpub", "objsub", "one", "operator", "ordinal",
-		"ordinalText", "outlinelevel", "page", "par", "pard", "pc", "pca", "pdf",
-		"pgdsctbl", "pibFlags", "pich", "picprop", "pict", "picw", "pihlShape",
-		"plain", "pmmetafile", "pn", "pncard", "pndec", "png", "pngblip",
-		"pnlcltr", "pnlcrm", "pnlvl", "pnlvlblt", "pnlvlbody", "pnord", "pnordt",
-		"pntext", "pnucltr", "pnucrm", "pptm", "pptx", "printed", "printim",
-		"propname", "qmspace", "rd", "rdblquote", "result", "revauthdel",
-		"revdttmdel", "revised", "revtbl", "revtim", "rlc", "roman", "row",
-		"rquote", "rsidtbl", "rtf", "rtlmark", "ruc", "s", "sbasedon", "sec",
-		"second", "sect", "sectd", "seven", "seventeen", "seventeenth",
-		"seventh", "seventieth", "seventy", "shp", "shpgrp", "shpinst",
-		"shppict", "shprslt", "shptxt", "six", "sixteen", "sixteenth", "sixth",
-		"sixtieth", "sixty", "sn", "softline", "sort", "sp", "st", "staticval",
-		"strconv", "strike", "striked", "strings", "stylesheet", "sub",
-		"subject", "super", "sv", "tab", "tc", "tcn", "template", "ten", "tenth",
-		"th", "themedata", "third", "thirteen", "thirteenth", "thirtieth",
-		"thirty", "three", "time", "title", "titlepg", "trhdr", "trowd", "ts",
-		"twelfth", "twelve", "twentieth", "twenty", "two", "u", "uc", "ud", "ul",
-		"uld", "uldash", "uldashd", "uldashdd", "uldb", "ulhwave", "ulldash",
-		"ulnone", "ulth", "ulthd", "ulthdash", "ulthdashd", "ulthdashdd",
-		"ulthldash", "ululdbwave", "ulw", "ulwave", "unicode", "upperLetter",
-		"upperRoman", "upr", "userprops", "v", "wbitmap", "wmetafile", "wmf",
-		"wzDescription", "x", "xc", "xe", "xl", "xlsb", "xlsm", "xlsx",
-		"xmlnstbl", "yr", "zwbo", "zwj", "zwnbo", "zwnj",
-	} {
+	m := make(map[string]string, len(names))
+	for _, w := range names {
 		m[w] = w
 	}
 	return m
 }()
 
+// table holds the names in a hash table of its own, open addressing with
+// a hash of a few of a name's bytes: a control word is looked up for
+// every one read, and most are not there, which this finds in a probe or
+// two without hashing the whole name.
+var table = func() *[tableSize]string {
+	var t [tableSize]string
+	for _, w := range names {
+		h := hashName(w)
+		for t[h] != "" {
+			h = (h + 1) & (tableSize - 1)
+		}
+		t[h] = w
+	}
+	return &t
+}()
+
+// tableSize is a power of two more than twice the number of names.
+const tableSize = 1024
+
+// hashName hashes a name by its length and three of its bytes.
+func hashName[S string | []byte](b S) int {
+	n := len(b)
+	return (n*61 + int(b[0])*7 + int(b[n-1])*31 + int(b[n/2])*131) & (tableSize - 1)
+}
+
 // wordName is the name of a control word, interned, or "" for a word no
 // reader of this module looks for.
 func wordName(b []byte) string {
-	return words[string(b)]
+	for h := hashName(b); ; h = (h + 1) & (tableSize - 1) {
+		w := table[h]
+		if w == "" {
+			return ""
+		}
+		if w == string(b) {
+			return w
+		}
+	}
 }

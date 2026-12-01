@@ -43,6 +43,10 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
     a name's length and three of its bytes (1.35 probes on average),
     where a map hashed every name read: 27.04 to 25.69 thousand million
     instructions (-5.0%).
+  - A list override holds a level of its own only where it gives one
+    (`\listoverrideformat`), where each held nine, and the headers are
+    put before the body's blocks in the body's list where it has room:
+    248 to 236 MB allocated (-4.8%), instructions unchanged.
 
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same

@@ -84,7 +84,9 @@ func (r *reader) listWord(g *group, name string, v int32, has bool) {
 			r.curLevel = &l.def.levels[l.n]
 			l.n++
 		case g.dest == dListOverrideTable && o != nil && o.k > 0 && o.k <= maxLevels:
-			r.curLevel = &o.inst.override[o.k-1].level
+			lv := &level{}
+			o.inst.override[o.k-1].level = lv
+			r.curLevel = lv
 		}
 		if r.curLevel != nil {
 			newLevel(r.curLevel)
@@ -148,7 +150,9 @@ func (r *reader) listWord(g *group, name string, v int32, has bool) {
 			if _, ok := r.numbering.nums[int(o.ls)]; ok || len(r.numbering.nums) < maxDefs {
 				o.inst.abstract = int(o.listID)
 				for i := range o.inst.override {
-					r.template(&o.inst.override[i].level)
+					if lv := o.inst.override[i].level; lv != nil {
+						r.template(lv)
+					}
 				}
 				r.numbering.nums[int(o.ls)] = &o.inst
 			} else {

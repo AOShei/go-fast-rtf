@@ -113,6 +113,9 @@ func TestNamesKnown(t *testing.T) {
 				t.Fatal(err)
 			}
 			ast.Inspect(f, func(n ast.Node) bool {
+				if _, ok := n.(*ast.ImportSpec); ok {
+					return false // a package's path, not a name
+				}
 				if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
 					if s, err := strconv.Unquote(lit.Value); err == nil && word.MatchString(s) && words[s] != s {
 						t.Errorf("%s: %q is not interned", name, s)

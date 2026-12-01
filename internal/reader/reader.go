@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1216,9 +1217,8 @@ func (r *reader) placeFurniture() {
 		}
 		list[seen.at].SetDisplayWhole(gofastcore.DisplayHidden)
 	}
-	blocks := make([]gofastcore.Block, 0, len(r.headers)+len(r.part.Blocks)+len(r.footers))
-	blocks = append(append(append(blocks, r.headers...), r.part.Blocks...), r.footers...)
-	r.part.Blocks = blocks
+	// In place where the body's list has room, as it often has.
+	r.part.Blocks = append(slices.Insert(r.part.Blocks, 0, r.headers...), r.footers...)
 }
 
 // blockCost is what a block takes from the text budget.

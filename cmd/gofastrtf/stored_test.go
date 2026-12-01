@@ -65,7 +65,7 @@ func TestStoredFlag(t *testing.T) {
 // and leaves out other stored kinds.
 func TestStoredFieldCode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f.rtf")
-	rtf := `{\rtf1\ansi{\info{\*\company Acme}}{\*\generator Gen 1;}` +
+	rtf := `{\rtf1\ansi{\info{\*\company Acme}}{\*\generator Gen 1;}{\*\docvar {V}{Var 1}}` +
 		`\pard Page {\field{\*\fldinst PAGE }{\fldrslt 7}} here{\xe{Term}}\par}`
 	if err := os.WriteFile(path, []byte(rtf), 0o600); err != nil {
 		t.Fatal(err)
@@ -81,10 +81,11 @@ func TestStoredFieldCode(t *testing.T) {
 		t.Errorf("default: %q", got)
 	}
 	if got := text("-stored=field_code"); !strings.Contains(got, "Page 7 here") || !strings.Contains(got, "PAGE") ||
-		!strings.Contains(got, "XE Term") || strings.Contains(got, "Gen 1") {
+		!strings.Contains(got, "XE Term") || strings.Contains(got, "Var 1") {
 		t.Errorf("-stored=field_code: %q", got)
 	}
-	if got := text("-stored"); !strings.Contains(got, "PAGE") || !strings.Contains(got, "Gen 1") {
+	// The generator is metadata, not stored data: no -stored shows it.
+	if got := text("-stored"); !strings.Contains(got, "PAGE") || !strings.Contains(got, "Var 1") || strings.Contains(got, "Gen 1") {
 		t.Errorf("-stored: %q", got)
 	}
 }

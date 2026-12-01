@@ -180,15 +180,16 @@ func (r *reader) metadata() {
 	}
 	if r.generator != nil {
 		gen := strings.TrimSpace(strings.TrimSuffix(cleanText(r.generator.String()), ";"))
+		// The program that wrote the file is metadata only (core's
+		// README, the stored kinds), as every go-fast library gives it.
 		m.Application = gen
-		r.addStored(gen, "generator", "")
-		r.cutBuf(atStore, "the generator (\\*\\generator) is cut at", r.generator)
+		r.cutBuf(atDoc, "the generator (\\*\\generator) is cut at", r.generator)
 	}
 	for _, dv := range r.docvars {
 		r.addStored(dv[0], gofastcore.StoredDocumentVariable, dv[1])
 	}
 	for _, p := range r.userprops {
-		r.addStored(p[0], "custom_property", p[1])
+		r.addStored(p[0], gofastcore.StoredCustomProperty, p[1])
 	}
 	if len(extra) > 0 {
 		m.Extra = extra

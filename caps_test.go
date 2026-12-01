@@ -82,8 +82,8 @@ func TestFieldInstructionCut(t *testing.T) {
 }
 
 // TestStoredItemsCut checks the bounds of what goes in the stored part:
-// the generator, document variables, custom properties and the text after
-// the end; and the metadata on the document.
+// document variables, custom properties and the text after the end; and
+// those of the metadata, the generator among them, on the document.
 func TestStoredItemsCut(t *testing.T) {
 	src := wrap(`{\*\generator `+strings.Repeat("g", 10_000)+`;}`+
 		`{\info{\title `+strings.Repeat("t", 70_000)+`}{\author `+strings.Repeat("a", 70_000)+`}}`+
@@ -92,12 +92,12 @@ func TestStoredItemsCut(t *testing.T) {
 		`\pard Body\par`) + strings.Repeat("z", 1<<20+100)
 	doc := extract(t, src, nil)
 	wantCut(t, "document", doc.Warnings, `metadata items (\info) are cut at 65536 bytes`, "2 cut")
+	wantCut(t, "document", doc.Warnings, `the generator (\*\generator) is cut at 4096 bytes`, "1 cut")
 	stored := part(doc, gofastcore.PartStored)
 	if stored == nil {
 		t.Fatalf("no stored part: %s", dump(doc))
 	}
 	for _, what := range []string{
-		`the generator (\*\generator) is cut at 4096 bytes`,
 		"document variable names are cut at 1024 bytes",
 		"document variable values are cut at 65536 bytes",
 		"custom property names are cut at 1024 bytes",
@@ -322,7 +322,7 @@ func TestDefinitionsCut(t *testing.T) {
 // the stored data is reported on the document when the stored part is
 // not given.
 func TestStoredTextCutWithoutStoredPart(t *testing.T) {
-	src := wrap(`{\*\generator ` + strings.Repeat("g", 3000) + `;}\pard Body\par`)
+	src := wrap(`{\*\docvar {n}{` + strings.Repeat("g", 3000) + `}}\pard Body\par`)
 	lim := gofastcore.Limits{MaxTextBytes: 2000}
 	const msg = "the text limit was reached; the stored data is cut off there"
 	doc := extract(t, src, &gofastcore.Options{Limits: lim})
@@ -338,7 +338,7 @@ func TestStoredTextCutWithoutStoredPart(t *testing.T) {
 		t.Errorf("body blocks: %s", dump(doc))
 	}
 	// The repro of the review, without wrap's tables.
-	doc = extract(t, `{\rtf1\ansi{\fonttbl{\f0 Times;}}{\*\generator `+strings.Repeat("g", 3000)+`;}\pard Body\par}`, &gofastcore.Options{Limits: lim})
+	doc = extract(t, `{\rtf1\ansi{\fonttbl{\f0 Times;}}{\*\docvar {n}{`+strings.Repeat("g", 3000)+`}}\pard Body\par}`, &gofastcore.Options{Limits: lim})
 	if got := limitWarnings(doc.Parts[0].Warnings); got != nil {
 		t.Errorf("body: %q", got)
 	}

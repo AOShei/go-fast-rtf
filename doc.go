@@ -2,9 +2,9 @@
 // of the go-fast libraries (github.com/AOShei/go-fast-core).
 //
 // A document has one part, the body (part 1), and after it, when the file
-// stores data it never shows (document variables, custom properties, the
-// name of the program that wrote it, text after the document's closing
-// brace, as after_end), a stored part. Stored data carries no display
+// stores data it never shows (document variables, custom properties, text
+// after the document's closing brace, as after_end), a stored part. The
+// name of the program that wrote it is Metadata.Application. Stored data carries no display
 // reason.
 //
 //	doc, err := gofastrtf.Extract(ctx, f, size, nil)

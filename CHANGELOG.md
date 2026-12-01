@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The generator is metadata only** (core v0.2.0's rule; audit R8):
+  `\*\generator` gives `Metadata.Application` and no longer a stored
+  block of kind `generator`, which core v0.2.0 removes; no other go-fast
+  library wrote one. **Breaking:** `StoredGenerator`, the re-export of
+  core's constant, is removed (go-fast-email's command test used it). The
+  generator's 4 KiB bound is now reported on the document, with the
+  metadata, and the stored part is not made for a generator alone.
+
 Pins go-fast-core v0.1.34 (after v0.1.31, the release's; v0.1.32 and
 v0.1.33 came between).
 

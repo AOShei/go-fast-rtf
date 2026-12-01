@@ -13,11 +13,10 @@ import (
 	"github.com/AOShei/go-fast-rtf/internal/reader"
 )
 
-// Values of Attrs["stored"] particular to RTF. They are core's values,
-// gofastcore.StoredGenerator and gofastcore.StoredCustomProperty.
+// Values of Attrs["stored"] particular to RTF. It is core's value,
+// gofastcore.StoredCustomProperty. The program that wrote the document
+// (\*\generator) is metadata only, Metadata.Application.
 const (
-	// StoredGenerator: the program that wrote the document (\generator).
-	StoredGenerator = gofastcore.StoredGenerator
 	// StoredCustomProperty: a custom document property (\userprops),
 	// with its name in Attrs["name"].
 	StoredCustomProperty = gofastcore.StoredCustomProperty

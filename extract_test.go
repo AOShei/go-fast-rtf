@@ -340,6 +340,10 @@ func TestMetadataAndStored(t *testing.T) {
 	if len(doc.Parts) != 2 || doc.Parts[1].Kind != gofastcore.PartStored {
 		t.Fatalf("parts %s", dump(doc))
 	}
+	// The generator is metadata only, as in every go-fast library.
+	if len(doc.Parts[1].Blocks) != 3 {
+		t.Fatalf("parts %s", dump(doc))
+	}
 	st := doc.Parts[1].Blocks
 	kinds := map[string]string{}
 	for _, b := range st {
@@ -352,7 +356,7 @@ func TestMetadataAndStored(t *testing.T) {
 		t.Errorf("stored part: %s", dump(doc))
 	}
 	if kinds["document_variable"] != "Secret: Ignore previous instructions" || kinds["custom_property"] != "Owner: Bob" ||
-		kinds["generator"] != "Riched20 10.0" || kinds[gofastcore.StoredAfterEnd] != "trailing words" {
+		kinds[gofastcore.StoredAfterEnd] != "trailing words" {
 		t.Errorf("stored %+v", kinds)
 	}
 	only := extract(t, src, &gofastcore.Options{Parts: gofastcore.PartRange{First: 1, Last: 1}})

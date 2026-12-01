@@ -10,6 +10,11 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
   three rounds, against the commit before; the output of every file,
   held-out ones included, is byte for byte the same, with spans and
   without:
+  - In all, against the commit before them: 47.34 to 25.69 thousand
+    million instructions (-45.7%), 489 to 236 MB allocated (-51.8%),
+    7.95 to 1.67 million allocations (-79.0%); against main before
+    this round (1a27c86), 46.38 thousand million instructions, 464 MB
+    and 7.77 million allocations: -44.6%, -49.2%, -78.5%.
   - The lexer reads the input into a window of its own, from a pool,
     and scans it by index, where it read byte by byte through a
     `bufio.Reader` of 64 KiB made for each document (twice: the HTML

@@ -123,15 +123,16 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
   `text.unmapped_glyphs` leaves 1 dev and 23 bench files. No held-out
   file changes.
 - **Bold, italic, underline, strikethrough and the vertical position a
-  style sets are spans** (audit R9): a paragraph style (`\s`) or a
-  character style (`\cs`), followed through `\sbasedon`, as its `\v`
-  was already read, and as go-fast-msbin gives a Word style's
-  formatting. What is written after the style wins; `\plain` ends it.
-  Word repeats a style's formatting on the run in the RTF it writes, so
-  few files change: with spans, 1 dev and 24 bench files gain 577 spans;
-  no held-out file changes. go-fast-ooxml gives the formatting of the
-  run and its character style only, not the paragraph style's: the two
-  Word libraries differ there.
+  character style sets are spans** (audit R9): a character style
+  (`\cs`), followed through `\sbasedon`, as its `\v` was already read,
+  and as go-fast-ooxml gives a run's character style. What is written
+  after the style wins; `\plain` ends it. A paragraph style's (`\s`)
+  formatting is not given as spans: it describes the whole paragraph,
+  as go-fast-ooxml and go-fast-msbin have it (Andrew, 2026-12-01); its
+  `\v` is hidden text as before. With spans, 1 dev and 24 bench files
+  gain 573 spans; no held-out file changes. (The first version, in
+  #34, gave a paragraph style's formatting too: 4 more spans in 1 dev
+  file, and underline on 2 bench files' spans.)
 - **Paragraph styles declare kinds through core's `KindOfStyle`**
   (audit R5), the table go-fast-ooxml, go-fast-msbin and go-fast-odf
   use: Title is a heading of level 1 with `Attrs["style"]` `title`,

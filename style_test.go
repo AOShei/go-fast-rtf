@@ -95,19 +95,22 @@ func TestStyleKindsInFurniture(t *testing.T) {
 }
 
 // TestStyleFormatting checks that bold, italic, underline, strikethrough
-// and the vertical position that a paragraph or character style sets,
-// itself or through \sbasedon, are spans, as a style's \v is hidden
-// text; a property written after the style wins, and \plain ends it.
+// and the vertical position that a character style sets, itself or
+// through \sbasedon, are spans, as go-fast-ooxml gives a run's character
+// style, and that a paragraph style's are not: they describe the whole
+// paragraph. A paragraph style's \v is hidden text all the same. What is
+// written after a style wins, and \plain ends it.
 func TestStyleFormatting(t *testing.T) {
-	src := `{\rtf1\ansi{\stylesheet{\s0 Normal;}{\s1\b\i\sbasedon0 Emphatic;}{\s2\sbasedon1\i0 Bold only;}` +
+	src := `{\rtf1\ansi{\stylesheet{\s0 Normal;}{\s1\b\i\sbasedon0 Emphatic;}{\s2\sbasedon1\i0 Bold only;}{\s3\v\b Hidden;}` +
 		`{\*\cs10\ul Underlined;}{\*\cs11\strike\super\sbasedon10 Struck;}}` +
 		`\pard\plain\s1 Both\par` +
 		`\pard\plain\s2 Bold\par` +
 		`\pard\plain\s0 A {\cs10 line} and {\cs11 struck} and {\cs10\ul0 plain}.\par` +
-		`\pard\plain\s1\b0 Italic{\plain  none}\par}`
+		`\pard\plain\s1\i Italic{\plain  none}\par` +
+		`\pard\plain\s3 Hidden\par}`
 	doc := extract(t, src, &gofastcore.Options{Spans: true})
 	bs := blocks(doc)
-	if len(bs) != 4 {
+	if len(bs) != 5 || bs[4].Display != gofastcore.DisplayHidden || len(bs[4].Spans) != 0 {
 		t.Fatalf("%s", dump(doc))
 	}
 	type span struct {
@@ -122,8 +125,8 @@ func TestStyleFormatting(t *testing.T) {
 		return out
 	}
 	for i, want := range [][]span{
-		{{"Both", gofastcore.StyleBold | gofastcore.StyleItalic}},
-		{{"Bold", gofastcore.StyleBold}},
+		nil,
+		nil,
 		{{"line", gofastcore.StyleUnderline}, {"struck", gofastcore.StyleUnderline | gofastcore.StyleStrike | gofastcore.StyleSuper}},
 		{{"Italic", gofastcore.StyleItalic}},
 	} {

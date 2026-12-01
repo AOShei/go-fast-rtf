@@ -444,7 +444,7 @@ func TestPackageLabelCut(t *testing.T) {
 	if name != strings.Repeat("L", 4096) || data != "hello" {
 		t.Errorf("child %d bytes of name, data %q", len(name), data)
 	}
-	wantCut(t, "document", doc.Warnings, "embedded file labels (Package) are cut at 4096 bytes: 1 cut, 904 bytes left out")
+	wantCut(t, "document", doc.Warnings, "embedded file labels (Package) are cut at 4096 bytes (1)")
 
 	doc = extract(t, obj(packageHexWith("note.txt", `C:\`+strings.Repeat("p", 5000))), &gofastcore.Options{Child: child})
 	if name != "note.txt" || data != "hello" {

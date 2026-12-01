@@ -217,6 +217,9 @@ type reader struct {
 	deleted, inserted int
 	clamped           int
 	external          int
+	// damagedObjects counts the embedded objects whose file could not be
+	// read to its end.
+	damagedObjects int
 	// dde counts DDE and DDEAUTO fields, activeX ActiveX controls
 	// (\objocx): what asks another program to run.
 	dde, activeX    int
@@ -794,6 +797,13 @@ func (r *reader) finish() {
 		{N: r.activeX, One: "ActiveX control", Many: "ActiveX controls"},
 	}); msg != "" {
 		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
+	}
+	if n := r.damagedObjects; n > 0 {
+		msg := "1 embedded object could not be read to its end; what was read of it is handed on"
+		if n > 1 {
+			msg = strconv.Itoa(n) + " embedded objects could not be read to their end; what was read of them is handed on"
+		}
+		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputStreamDamaged, msg)
 	}
 	part.Finish()
 	r.doc.Parts = append(r.doc.Parts, *part)

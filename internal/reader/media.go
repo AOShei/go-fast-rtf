@@ -3,11 +3,14 @@ package reader
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/cfb"
+	"github.com/AOShei/go-fast-core/clean"
+	"github.com/AOShei/go-fast-core/oleobject"
 )
 
 // Shapes and their properties.
@@ -464,11 +467,7 @@ func (r *reader) endObject(o *object) {
 	case "objlink", "objautlink":
 		r.external++
 		// The fields whose results show it are one place with it.
-		for _, f := range r.fields {
-			if f.inResult {
-				f.linked = true
-			}
-		}
+		r.linkedInFields()
 	case "objocx":
 		r.activeX++
 	}
@@ -487,138 +486,192 @@ func (r *reader) endObject(o *object) {
 	}
 	if o.kind == "objlink" || o.kind == "objautlink" || !o.read || len(o.data) == 0 {
 		nameCut()
-		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, "", nil, 0))
+		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, 0))
 		return
 	}
 	if o.cut || !r.cfg.Decode.Take(int64(len(o.data))) {
 		nameCut()
 		r.decCut = true
-		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, "", nil, o.n))
+		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, o.n))
 		return
 	}
-	payload, label, labelCut := ole1Native(o.data)
-	if labelCut > 0 {
-		r.cut(atDoc, "embedded file labels (Package) are cut at", maxLabel, 1, int64(labelCut))
-	}
-	if label != "" {
-		name = label
-	} else {
+	file, fileName, mime, what := r.unwrap(o.data, class, name)
+	switch what {
+	case objEquation:
+		// An equation of Equation Editor or MathType: no extractor reads
+		// it, so it is counted as an equation, as go-fast-msbin counts
+		// one, and not handed on. Its \result, the picture of it, is read
+		// as content.
+		r.unread[[2]string{"equation", "equations"}]++
+		return
+	case objLink:
+		// An embedded object that is a link to a file outside, by its
+		// own flag: counted, and listed without being read.
+		r.external++
+		r.linkedInFields()
+		nameCut()
+		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, mime, nil, 0))
+		return
+	case objPackaged:
+		// The packaged file's own label names it.
+		if fileName == "" {
+			nameCut()
+			fileName = name
+		}
+	default:
 		nameCut()
 	}
-	if payload == nil {
-		payload = o.data
-	}
-	r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, "", bytes.NewReader(payload), int64(len(payload))))
+	r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, fileName, mime, bytes.NewReader(file), int64(len(file))))
 }
 
-// maxLabel bounds the label of a packaged file, which names its child.
-const maxLabel = 4096
-
-// ole1Native returns the native data of an OLE 1.0 object stream (the
-// ObjectHeader of [MS-OLEDS] 2.2.4 followed by its data), and for an object
-// of the class Package the file it packages and that file's label, cut
-// at maxLabel bytes (cut is how many bytes were left out). It returns nil
-// when the stream is not of that form.
-func ole1Native(b []byte) (payload []byte, label string, cut int) {
-	rd := &byteReader{b: b}
-	rd.u32() // OLEVersion
-	format := rd.u32()
-	class := rd.lpstr()
-	if rd.bad || format != 2 {
-		return nil, "", 0
-	}
-	rd.lpstr() // topic
-	rd.lpstr() // item
-	size := rd.u32()
-	if rd.bad || int64(size) > int64(len(rd.b)-rd.i) {
-		return nil, "", 0
-	}
-	native := rd.b[rd.i : rd.i+int(size)]
-	if !strings.EqualFold(strings.TrimRight(class, "\x00"), "Package") {
-		return native, "", 0
-	}
-	// The Packager format: a signature, a label, the original path, then
-	// a type, a temporary path and the file's data.
-	p := &byteReader{b: native}
-	p.u16()
-	lbl := p.cstr()
-	if p.bad {
-		return native, "", 0
-	}
-	if len(lbl) > maxLabel {
-		k := maxLabel // not inside a UTF-8 sequence, where it is one
-		for i := 0; i < 3 && !utf8.RuneStart(lbl[k]); i++ {
-			k--
+// linkedInFields marks the fields whose results are being read as showing
+// a linked object or picture: such a field is one place with what it
+// shows (core's README, input.external_reference).
+func (r *reader) linkedInFields() {
+	for _, f := range r.fields {
+		if f.inResult {
+			f.linked = true
 		}
-		cut, lbl = len(lbl)-k, lbl[:k]
 	}
-	label = cleanText(lbl)
-	p.cstr() // original path
-	if typ := p.u32(); typ != 0x00030000 || p.bad {
-		return native, label, cut
-	}
-	p.skip(int(p.u32())) // temporary path
-	n := p.u32()
-	if p.bad || int64(n) > int64(len(p.b)-p.i) {
-		return native, label, cut
-	}
-	return p.b[p.i : p.i+int(n)], label, cut
 }
 
-type byteReader struct {
-	b   []byte
-	i   int
-	bad bool
+// What the data of an embedded object holds, as unwrap finds it.
+const (
+	objFile     = iota // a file, handed on
+	objPackaged        // a file the object packager wrapped, with its label
+	objEquation        // an equation, counted and not handed on
+	objLink            // a link to a file outside, by the object's flag
+)
+
+// unwrap takes the file out of the data of an embedded object (\objdata),
+// an OLE 1.0 object, with go-fast-core's oleobject, as go-fast-msbin and
+// go-fast-ooxml take it out of theirs: the file a Package wraps, with its
+// label; the file in a stream of an OLE2 object's compound file (an Office
+// Open XML package, what the program wrote, a PDF), or the compound
+// document itself, a Word, Excel or PowerPoint document named with its
+// extension. mime is the media type the object's class or the file's
+// contents give, and empty where neither says. Data not in the form of
+// OLE 1.0 is handed on whole, as the file says nothing more of it.
+func (r *reader) unwrap(data []byte, class, name string) (file []byte, fileName, mime string, what int) {
+	ole1Class, native, ok := oleobject.OLE1(data)
+	if !ok {
+		return data, name, sniffMIME(data), objFile
+	}
+	if ole1Class != "" {
+		class = ole1Class
+	}
+	switch {
+	case oleobject.EquationClass(class):
+		return nil, "", "", objEquation
+	case strings.EqualFold(class, "Package"):
+		label, f, cut, ok := oleobject.Unpackage(native)
+		if !ok {
+			return native, name, sniffMIME(native), objFile
+		}
+		if cut {
+			r.cutItems(atDoc, "embedded file labels (Package) are cut at %d bytes", clean.MaxLabel)
+		}
+		return f, label, sniffMIME(f), objPackaged
+	}
+	cf, err := cfb.Open(bytes.NewReader(native), int64(len(native)))
+	if err != nil {
+		// The native data of a program that does not store in compound
+		// files.
+		return native, name, mimeOr(mimeOfClass(class), sniffMIME(native)), objFile
+	}
+	obj := oleobject.Inspect(cf, name)
+	switch {
+	case obj.Kind == oleobject.Equation:
+		return nil, "", "", objEquation
+	case obj.Link:
+		return nil, "", mimeOr(mimeOfClass(class), obj.MIME), objLink
+	}
+	fileName, f, cut, err := obj.Read(cf, int64(len(native)))
+	switch {
+	case errors.Is(err, oleobject.ErrWhole):
+		// A compound document: the native data is the file.
+		return native, obj.Name, mimeOr(obj.MIME, mimeOfClass(class)), objFile
+	case err != nil && len(f) == 0:
+		// Nothing could be read of the stream: the compound file is
+		// handed on as it is.
+		r.damagedObjects++
+		return native, name, mimeOr(mimeOfClass(class), "application/x-ole-storage"), objFile
+	case err != nil:
+		// What was read before the damage is handed on.
+		r.damagedObjects++
+	}
+	if obj.Kind == oleobject.Native && fileName != obj.Name {
+		// A file the packager wrapped in an OLE2 object, with its label.
+		if cut {
+			r.cutItems(atDoc, "embedded file labels (Package) are cut at %d bytes", clean.MaxLabel)
+		}
+		return f, fileName, sniffMIME(f), objPackaged
+	}
+	if m := mimeOfClass(class); m != "" {
+		return f, withExtension(fileName, class), m, objFile
+	}
+	return f, fileName, sniffMIME(f), objFile
 }
 
-func (r *byteReader) u16() uint16 {
-	if r.i+2 > len(r.b) {
-		r.bad = true
-		return 0
+func mimeOr(a, b string) string {
+	if a != "" {
+		return a
 	}
-	v := binary.LittleEndian.Uint16(r.b[r.i:])
-	r.i += 2
-	return v
+	return b
 }
 
-func (r *byteReader) u32() uint32 {
-	if r.i+4 > len(r.b) {
-		r.bad = true
-		return 0
-	}
-	v := binary.LittleEndian.Uint32(r.b[r.i:])
-	r.i += 4
-	return v
+// classFile gives the extension and the media type of the file an object
+// of a class holds in its Package stream, an Office Open XML package, or
+// in its CONTENTS stream: the classes of Office 2007 and later and of
+// Acrobat. The classes of Word, Excel and PowerPoint 97-2003 store
+// compound documents, whose type oleobject reads from their streams.
+var classFile = map[string][2]string{
+	"word.document.12":                 {"docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+	"word.documentmacroenabled.12":     {"docm", "application/vnd.ms-word.document.macroEnabled.12"},
+	"word.template.12":                 {"dotx", "application/vnd.openxmlformats-officedocument.wordprocessingml.template"},
+	"word.templatemacroenabled.12":     {"dotm", "application/vnd.ms-word.template.macroEnabled.12"},
+	"excel.sheet.12":                   {"xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+	"excel.sheetmacroenabled.12":       {"xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12"},
+	"excel.sheetbinarymacroenabled.12": {"xlsb", "application/vnd.ms-excel.sheet.binary.macroEnabled.12"},
+	"excel.chart.12":                   {"xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+	"powerpoint.show.12":               {"pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+	"powerpoint.showmacroenabled.12":   {"pptm", "application/vnd.ms-powerpoint.presentation.macroEnabled.12"},
+	"powerpoint.slide.12":              {"pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+	"powerpoint.slidemacroenabled.12":  {"pptm", "application/vnd.ms-powerpoint.presentation.macroEnabled.12"},
+	"acroexch.document":                {"pdf", "application/pdf"},
+	"acroexch.document.7":              {"pdf", "application/pdf"},
+	"acroexch.document.11":             {"pdf", "application/pdf"},
+	"acroexch.document.dc":             {"pdf", "application/pdf"},
 }
 
-func (r *byteReader) skip(n int) {
-	if n < 0 || r.i+n > len(r.b) {
-		r.bad = true
-		return
+// mimeOfClass is the media type classFile gives an object's class, or
+// empty.
+func mimeOfClass(class string) string { return classFile[strings.ToLower(class)][1] }
+
+// withExtension names the file of an object of a class that classFile
+// knows with the extension of its format, as oleobject names a Word,
+// Excel or PowerPoint 97-2003 document: Excel.Sheet.12 gives
+// "Excel.Sheet.12.xlsx". A name that has the extension already is kept.
+func withExtension(name, class string) string {
+	ext := classFile[strings.ToLower(class)][0]
+	if ext == "" || strings.HasSuffix(strings.ToLower(name), "."+ext) {
+		return name
 	}
-	r.i += n
+	return name + "." + ext
 }
 
-func (r *byteReader) lpstr() string {
-	n := int(r.u32())
-	if r.bad || n < 0 || n > 1<<16 || r.i+n > len(r.b) {
-		r.bad = true
-		return ""
+// sniffMIME gives the media type of a file whose first bytes say it
+// beyond doubt: a PDF, an RTF document, a compound file. A zip archive
+// is not named: it may be any of the Office Open XML or OpenDocument
+// formats, or none.
+func sniffMIME(b []byte) string {
+	switch {
+	case bytes.HasPrefix(b, []byte("%PDF-")):
+		return "application/pdf"
+	case bytes.HasPrefix(b, []byte(`{\rtf`)):
+		return "application/rtf"
+	case bytes.HasPrefix(b, []byte("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")):
+		return "application/x-ole-storage"
 	}
-	s := string(r.b[r.i : r.i+n])
-	r.i += n
-	return s
-}
-
-// cstr reads a string ended by a NUL byte. Its length is bounded by the
-// data, which the decode budget bounds.
-func (r *byteReader) cstr() string {
-	j := bytes.IndexByte(r.b[min(r.i, len(r.b)):], 0)
-	if j < 0 {
-		r.bad = true
-		return ""
-	}
-	s := string(r.b[r.i : r.i+j])
-	r.i += j + 1
-	return s
+	return ""
 }

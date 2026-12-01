@@ -8,7 +8,7 @@ library and go-fast modules only.
 **Status: v0.4.3 (2026-11-30), the last release.** The main branch is
 built on go-fast-core v0.2.0 (schema 0.3); see [CHANGELOG.md](CHANGELOG.md).
 
-**Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory):
+**Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory), measured with v0.4.3; the lexer has since become faster (CHANGELOG, Performance), and the table is measured again at the next release:
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
@@ -34,8 +34,9 @@ fmt.Println(doc.Markdown())
 `gofastrtf.Extract(ctx, r, size, opts)` reads from an `io.ReaderAt`.
 `gofastrtf.Extractor` implements `gofastcore.Extractor`; its one field,
 `MaxGroupDepth`, bounds how deeply groups may nest. The file is read as a
-stream: only the document being built, and the picture or object being
-read, are held in memory. The exception is a document that declares
+stream, through a window of 32 KiB that the lexers share from a pool:
+only the document being built, and the picture or object being read, are
+held in memory. The exception is a document that declares
 `\fromhtml1`: its encapsulated HTML is held in memory whole, up to
 `Limits.MaxDecodedBytes`, to be handed to `Options.Child`. The input is
 read twice: a first pass looks for `\fromhtml1` and de-encapsulates the

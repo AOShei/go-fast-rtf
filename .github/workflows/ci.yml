@@ -58,6 +58,7 @@ jobs:
           go test -run '^$' -fuzz '^FuzzExtract$' -fuzztime 20s -fuzzminimizetime 0s .
           go test -run '^$' -fuzz '^FuzzExtract$' -fuzztime 20s -fuzzminimizetime 0s ./internal/htmlrtf
           go test -run '^$' -fuzz '^FuzzLexer$' -fuzztime 20s -fuzzminimizetime 0s ./internal/token
+          go test -run '^$' -fuzz '^FuzzSameTokens$' -fuzztime 20s -fuzzminimizetime 0s ./internal/token
 
   dependencies:
     # The series rule: the standard library and go-fast modules only.

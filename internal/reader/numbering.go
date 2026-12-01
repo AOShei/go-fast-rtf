@@ -41,7 +41,10 @@ type num struct {
 	override [maxLevels]struct {
 		start    int
 		hasStart bool
-		level    level
+		// level replaces the definition's, where the override gives one
+		// (\listoverrideformat): most give none, and a document may have
+		// hundreds of overrides.
+		level *level
 	}
 }
 
@@ -72,8 +75,8 @@ func (n *numbering) levelFor(numID, ilvl int) (*level, *num, int) {
 	if inst == nil {
 		return nil, nil, 0
 	}
-	if inst.override[ilvl].level.set {
-		return &inst.override[ilvl].level, inst, inst.abstract
+	if lv := inst.override[ilvl].level; lv != nil && lv.set {
+		return lv, inst, inst.abstract
 	}
 	a := n.abstracts[inst.abstract]
 	if a == nil || !a.levels[ilvl].set {

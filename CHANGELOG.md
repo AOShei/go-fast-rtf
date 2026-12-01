@@ -4,6 +4,55 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Performance** (P-7), measured in user-space instructions in one
+  process over the 1,323 RTF files of the corpus's dev set, the bench
+  documents and the .msg bodies (held-out files are not timed), best of
+  three rounds, against the commit before; the output of every file,
+  held-out ones included, is byte for byte the same, with spans and
+  without:
+  - In all, against the commit before them: 47.34 to 25.69 thousand
+    million instructions (-45.7%), 489 to 236 MB allocated (-51.8%),
+    7.95 to 1.67 million allocations (-79.0%); against main before
+    this round (1a27c86), 46.38 thousand million instructions, 464 MB
+    and 7.77 million allocations: -44.6%, -49.2%, -78.5%.
+  - The lexer reads the input into a window of its own, from a pool,
+    and scans it by index, where it read byte by byte through a
+    `bufio.Reader` of 64 KiB made for each document (twice: the HTML
+    pass and the reading). A run of text is a slice of the window.
+    47.30 to 33.92 thousand million instructions (-28.3%), 489 to 306 MB
+    allocated (-37.6%). The old lexer is kept in the tests, and
+    `FuzzSameTokens` checks that the two give the same tokens, through
+    windows of three sizes and a reader that gives one byte at a time.
+  - The control words that stand for a character (`\emdash`, `\tab`,
+    `\line`, ...) are found by a switch where a map was looked up for
+    every control word: 33.95 to 32.66 thousand million instructions
+    (-3.8%).
+  - The code page and symbol font of the current font are kept from one
+    run of text to the next until the font, the font table or the
+    document's code page changes, where the font table was looked up
+    for each run and each escape (twice, since the symbol fonts): 32.65
+    to 31.63 thousand million instructions (-3.1%).
+  - The lexer reads a control word, its number and an escape from the
+    window by index, where it read them byte by byte (as it still does
+    where one runs past the window), and finds the end of a run of text
+    with a table of the bytes that end one: 31.63 to 28.16 thousand
+    million instructions (-11.0%).
+  - Every name the readers look for is interned, and a control word
+    with another name (`\insrsid`, `\langfe`, ... most of a Word
+    file's) is given without its name, where each such name was
+    allocated: 28.15 to 27.03 thousand million instructions (-4.0%),
+    306 to 248 MB (-18.9%), 7.94 to 1.67 million allocations (-78.9%).
+    A test reads the readers' sources and checks that every string in
+    them that could name a control word is interned.
+  - The names are found in a hash table of the lexer's own, hashed on
+    a name's length and three of its bytes (1.35 probes on average),
+    where a map hashed every name read: 27.04 to 25.69 thousand million
+    instructions (-5.0%).
+  - A list override holds a level of its own only where it gives one
+    (`\listoverrideformat`), where each held nine, and the headers are
+    put before the body's blocks in the body's list where it has room:
+    248 to 236 MB allocated (-4.8%), instructions unchanged.
+
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same
   properties (officeart's `Linked`, `pihlShape`): a picture whose

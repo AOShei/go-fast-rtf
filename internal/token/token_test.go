@@ -1,6 +1,12 @@
 package token
 
 import (
+	"go/ast"
+	"go/parser"
+	gotoken "go/token"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -60,7 +66,7 @@ func TestBinKeep(t *testing.T) {
 
 func TestLongWord(t *testing.T) {
 	toks := all("\\"+strings.Repeat("a", 100)+"123456789012345 x", 0)
-	if len(toks) != 2 || len(toks[0].Name) != maxName || toks[0].Param != 1<<31-1 {
+	if len(toks) != 2 || toks[0].Kind != Word || toks[0].Name != "" || toks[0].Param != 1<<31-1 {
 		t.Fatalf("%+v", toks)
 	}
 }
@@ -85,4 +91,41 @@ func FuzzLexer(f *testing.F) {
 			t.Fatalf("more tokens than bytes")
 		}
 	})
+}
+
+// TestNamesKnown checks that every string the readers of this module
+// hold that could be the name of a control word is interned, so that the
+// lexer gives the name of every word they look for (and "" for the
+// others).
+func TestNamesKnown(t *testing.T) {
+	word := regexp.MustCompile(`^[a-zA-Z]{1,32}$`)
+	for _, dir := range []string{"../reader", "../htmlrtf"} {
+		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("%s: %v", dir, err)
+		}
+		for _, name := range files {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(gotoken.NewFileSet(), name, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if _, ok := n.(*ast.ImportSpec); ok {
+					return false // a package's path, not a name
+				}
+				if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
+					if s, err := strconv.Unquote(lit.Value); err == nil && word.MatchString(s) && words[s] != s {
+						t.Errorf("%s: %q is not interned", name, s)
+					}
+				}
+				return true
+			})
+		}
+	}
+	if wordName([]byte("insrsid")) != "" || wordName([]byte("par")) != "par" {
+		t.Error("names")
+	}
 }

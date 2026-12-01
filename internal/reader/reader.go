@@ -16,6 +16,7 @@ import (
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/charset"
+	"github.com/AOShei/go-fast-core/numbering"
 	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-rtf/internal/token"
 )
@@ -200,16 +201,17 @@ type reader struct {
 	cstyles           map[int32]*style // character styles
 	// numbering holds the lists by their \listid and the overrides by
 	// their \ls; num counts the labels.
-	numbering numbering
-	num       numState
-	revs      []string
-	lang      int32
+	lists *numbering.Lists
+	num   numbering.Counter
+	revs  []string
+	lang  int32
 
 	form        *formField
 	curList     *listDef
 	curOverride *overrideDef
-	curLevel    *level // the level being defined
-	levelText   *level // the level whose \leveltext is being read
+	curLevel    *numbering.Level // the level being defined
+	curRaw      *levelRaw        // and what this library keeps of it
+	levelText   *levelRaw        // the level whose \leveltext is being read
 	props       [][2]*strbuf
 	propDropped bool        // the custom property being read is past maxStoredItems
 	docvars     [][2]string // text, name
@@ -300,7 +302,7 @@ func Read(ctx context.Context, src io.Reader, cfg Config) (*gofastcore.Document,
 		fonts:     map[int32]font{},
 		styles:    map[int32]*style{},
 		cstyles:   map[int32]*style{},
-		numbering: numbering{abstracts: map[int]*abstractNum{}, nums: map[int]*num{}},
+		lists:     numbering.New(),
 		unmapped:  map[int]int{},
 		unread:    map[[2]string]int{},
 		delivered: map[string]bool{},

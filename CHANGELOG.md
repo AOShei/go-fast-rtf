@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
+Pins go-fast-core v0.2.1 (schema 0.3), after v0.1.34 (v0.2.0 came
+between).
+
+- **List numbers by core's `numbering`** (core v0.2.1): the engine this
+  library had copied from go-fast-ooxml and go-fast-msbin is now core's,
+  the same for the three; the list table and the overrides are read into
+  `numbering.Lists`, and the raw `\leveltext` and its code page stay
+  here. Core v0.2.1's `oleobject.Inspect` also takes the stream that
+  holds an object where an empty CONTENTS stream stands beside it. Over
+  the corpus and the bench documents, with spans and without, the output
+  is byte for byte the same.
 
 - **Performance** (P-7), measured in user-space instructions in one
   process over the 1,323 RTF files of the corpus's dev set, the bench

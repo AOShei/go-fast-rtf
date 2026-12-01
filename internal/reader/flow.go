@@ -338,8 +338,8 @@ func (r *reader) paraBlock(f *flow, p para, text string, spans []gofastcore.Span
 // the old-style \pn settings, or from its marker.
 func (r *reader) ordered(p para, f *flow, marker string) bool {
 	if p.ls > 0 {
-		if lv, _, _ := r.numbering.levelFor(int(p.ls), int(p.ilvl)); lv != nil {
-			return lv.format != "bullet" && lv.format != "none"
+		if lv := r.lists.Level(int(p.ls), int(p.ilvl)); lv != nil {
+			return lv.Format != "bullet" && lv.Format != "none"
 		}
 	}
 	if f.pnOrdered != 0 {

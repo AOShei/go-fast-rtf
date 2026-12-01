@@ -44,8 +44,9 @@ func (r *reader) openShape(g *group) {
 			s.images = []gofastcore.Block{{Kind: gofastcore.KindThematicBreak}}
 		}
 		top := r.top()
+		// The shape's picture comes before the text of its text box
+		// (core's rule for authors 10), as the shape's content reads.
 		out := make([]boxed, 0, len(s.images)+len(s.boxed))
-		out = append(out, s.boxed...)
 		altUsed := false
 		for _, b := range s.images {
 			if b.Kind == gofastcore.KindImage && b.Text == "" && s.alt != "" {
@@ -55,6 +56,7 @@ func (r *reader) openShape(g *group) {
 			r.holdBlock(&b)
 			out = append(out, boxed{parent: top.flow, b: b})
 		}
+		out = append(out, s.boxed...)
 		box := top.flow
 		for i := range out {
 			if s.hidden {

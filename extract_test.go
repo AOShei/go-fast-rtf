@@ -573,6 +573,48 @@ func TestShapeInTextBox(t *testing.T) {
 	}
 }
 
+// TestShapePictureFirst checks core's rule for authors 10: where one shape
+// holds a picture and a text box, its image block comes first and the
+// text follows; with ImagesNone the text stands where it would have
+// followed. A shape in a group keeps its picture with its text.
+func TestShapePictureFirst(t *testing.T) {
+	order := func(src string, opts *gofastcore.Options) string {
+		doc := extract(t, wrap(src), opts)
+		var got []string
+		for _, b := range blocks(doc) {
+			got = append(got, b.Kind.String()+":"+b.Text)
+		}
+		return strings.Join(got, " ")
+	}
+	pib := func(alt string) string {
+		return `{\sp{\sn pib}{\sv {\pict\pngblip 89504e47}}}{\sp{\sn wzDescription}{\sv ` + alt + `}}`
+	}
+	shape := `\pard Before{\shp{\*\shpinst` + pib("Logo") + `{\shptxt Caption\par}}} after\par`
+	if got, want := order(shape, nil), "paragraph:Before after image:Logo paragraph:Caption"; got != want {
+		t.Errorf("shape:\n got %s\nwant %s", got, want)
+	}
+	if got, want := order(shape, &gofastcore.Options{Images: gofastcore.ImagesNone}), "paragraph:Before after paragraph:Caption"; got != want {
+		t.Errorf("ImagesNone:\n got %s\nwant %s", got, want)
+	}
+	// The text box before the picture in the file: the picture still
+	// comes first.
+	late := `\pard X{\shp{\*\shpinst{\shptxt Caption\par}` + pib("Logo") + `}}\par`
+	if got, want := order(late, nil), "paragraph:X image:Logo paragraph:Caption"; got != want {
+		t.Errorf("text box first:\n got %s\nwant %s", got, want)
+	}
+	group := `\pard X{\shpgrp{\*\shpinst{\shp{\*\shpinst` + pib("One") + `{\shptxt First\par}}}{\shp{\*\shpinst` + pib("Two") + `{\shptxt Second\par}}}}}\par`
+	if got, want := order(group, nil), "paragraph:X image:One paragraph:First image:Two paragraph:Second"; got != want {
+		t.Errorf("group:\n got %s\nwant %s", got, want)
+	}
+	// A hidden group: its shapes' pictures are hidden with their text.
+	hidden := `\pard X{\shpgrp{\*\shpinst{\sp{\sn fHidden}{\sv 1}}{\shp{\*\shpinst` + pib("One") + `{\shptxt First\par}}}}}\par`
+	for _, b := range blocks(extract(t, wrap(hidden), nil))[1:] {
+		if b.Display != gofastcore.DisplayHidden {
+			t.Errorf("hidden group: %s %q has %v", b.Kind, b.Text, b.Display)
+		}
+	}
+}
+
 // TestDrawingObjectTextBox checks the text box of a Word 6/95 drawing
 // object (\do with \dptxbxtext), which older files have instead of \shp.
 func TestDrawingObjectTextBox(t *testing.T) {

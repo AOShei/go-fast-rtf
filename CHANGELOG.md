@@ -7,6 +7,12 @@ branch). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 
+- **A shape's picture comes before the text of its text box** (core's
+  rule for authors 10, v0.1.33), where it followed it; with `ImagesNone`
+  the text stands where it would have followed. In a group of shapes,
+  each shape's picture stands with its own text (they came all pictures
+  first, then all texts), and a hidden group's `fHidden` now reaches its
+  shapes' pictures, as it reached their text.
 - **A shape in another shape's text box keeps its text.** Its blocks
   were handed to the outer text box after that box had ended, and were
   lost without a warning; they now follow the paragraph of the box the

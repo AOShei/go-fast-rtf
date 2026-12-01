@@ -5,6 +5,10 @@
 Pins go-fast-core v0.1.34 (after v0.1.31, the release's; v0.1.32 and
 v0.1.33 came between).
 
+- **`input.unread_content` is worded by core's `UnreadContentMessage`**,
+  as in every go-fast library: "2 equations", "1 equation", where this
+  library wrote "content this version does not read: equation (2)". The
+  number does not change.
 - **The DOS code pages 437 and 850 are decoded** (core v0.1.34): a file
   that declares `\ansicpg437` or `\ansicpg850`, `\pc` or `\pca`, or a
   font with `\fcharset254` or `\fcharset255`. Its bytes above 0x7F were

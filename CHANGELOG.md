@@ -122,6 +122,15 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
   U+FFFD, 62 bullets that were middle dots, 41 private-range codes);
   `text.unmapped_glyphs` leaves 1 dev and 23 bench files. No held-out
   file changes.
+- **An empty list item gives no block**: a paragraph with a
+  `\listtext` or `\pntext` and no text of its own gave a list item
+  whose text was its label ("13."); it now gives none, as go-fast-ooxml
+  and go-fast-msbin give none for an empty numbered paragraph (Andrew,
+  2026-12-01). It still counts in its list. In a table cell the label
+  stays the cell's text: a column numbered with nothing else in it is
+  numbers that Word shows (ooxml and msbin leave such a cell empty).
+  Corpus: 3 bench files lose one such block each; no dev or held-out
+  file changes.
 - **Bold, italic, underline, strikethrough and the vertical position a
   character style sets are spans** (audit R9): a character style
   (`\cs`), followed through `\sbasedon`, as its `\v` was already read,

@@ -233,7 +233,7 @@ func (f *flow) endParaAt(p para, level int) {
 	// Every paragraph of a list counts in it, as Word counts it; where
 	// the file gives no \listtext, the label is computed from the list's
 	// definition, as go-fast-ooxml and go-fast-msbin compute Word's. An
-	// empty paragraph counts and gives no block.
+	// empty paragraph counts and gives no block (below).
 	if p.ls > 0 {
 		if label, ok := f.r.listLabel(p); ok && !hasMarker && label != "" && text != "" {
 			marker, hasMarker = cleanMarker(label), true
@@ -243,6 +243,9 @@ func (f *flow) endParaAt(p para, level int) {
 		f.ensureTables(level)
 		f.closeDeeper(level)
 		t := f.tables[level-1]
+		// A list item's label goes before its text. An empty item's
+		// label stays the cell's text: a numbered column of a table is
+		// numbers only, which Word shows.
 		if marker != "" && text != "" {
 			text = marker + " " + text
 		} else if text == "" {
@@ -252,9 +255,10 @@ func (f *flow) endParaAt(p para, level int) {
 		t.after = append(t.after, f.after...)
 	} else {
 		f.finishTables()
-		if text == "" && marker != "" {
-			text, marker = marker, ""
-		}
+		// An empty paragraph gives no block, a list item with its
+		// \listtext or \pntext included: the label alone is no text, as
+		// go-fast-ooxml and go-fast-msbin give no block for an empty
+		// numbered paragraph.
 		switch {
 		case text != "":
 			f.emit(f.r.paraBlock(f, p, text, spans, hidden, marker, hasMarker))

@@ -97,7 +97,15 @@ are U+E000 to U+E765, and 0x80 is the euro sign. Any other byte or pair the
 table does not map, and a lead byte with no trail byte, are one U+FFFD each
 (a lead byte followed by an ASCII byte that makes no character with it is
 U+FFFD, and the ASCII byte is read again), and `text.unmapped_glyphs`
-names the code page. Other code pages (Johab 1361, ...) are not
+names the code page. Text in a font named Symbol, Wingdings, Wingdings 2,
+Wingdings 3 or Webdings (the font table's names) is translated to the
+characters the font draws by go-fast-core's `symbol`, as go-fast-ooxml
+and go-fast-msbin translate it: typed bytes, `\'hh` escapes, and `\uN`
+of 0x20 to 0xFF or in the private range U+F020 to U+F0FF where Word puts
+the fonts' codes; so `{\f3\'b7}` in Symbol is a bullet, `a` in Symbol
+is alpha, and a Wingdings `\listtext` bullet or a `SYMBOL` field's result
+reads as the character shown. A code the font gives no character for is
+U+FFFD with `text.unmapped_glyphs`. Other code pages (Johab 1361, ...) are not
 decoded. The ligatures
 U+FB00 to U+FB06 (Mac Roman has two) are written as their letters.
 
@@ -178,7 +186,7 @@ Besides the shared codes (`limit.exceeded`, `part.no_text`,
 | `input.external_reference` | warning | a linked object, an `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field, a remote `\*\template`; nothing was fetched. A field's type is the first word of its instruction as go-fast-core's `fieldcode` reads it, as for .doc and .docx; a field nested in another's instruction counts too. A `LINK` field together with the linked object it shows (`\objlink`, `\objautlink` in its result) is one place, as go-fast-core counts places and go-fast-msbin and go-fast-ooxml count them. The message gives the number of places, worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library: "2 references to files or addresses outside the document; nothing was fetched" |
 | `input.active_content` | info | a `DDE` or `DDEAUTO` field, an ActiveX control (`\objocx`); nothing was run. The message, worded by go-fast-core's `ActiveContentMessage` as in every go-fast library, names each kind with its number: "2 DDE fields, 1 ActiveX control; none of it is run" |
 | `text.tracked_changes` | info | the document has insertions (`\revised`) or deletions (`\deleted`) |
-| `text.unmapped_glyphs` | warning | bytes in a code page that is not decoded, bytes above 0x9F (pairs, in a double-byte code page) their code page leaves undefined, bytes above 0x7F in a Symbol font (`\fcharset2`) other than 0xB7, unpaired surrogates. One warning for the body: with more than one code page it gives the total, says what happened in each of the first eight (in the order of their numbers) and counts the rest. The first 64 code pages met are counted one by one; past them the rest are counted together, and the message says "at least" so many more |
+| `text.unmapped_glyphs` | warning | bytes in a code page that is not decoded, bytes above 0x9F (pairs, in a double-byte code page) their code page leaves undefined, codes a symbol font gives no character for, bytes above 0x7F in another font with `\fcharset2` other than 0xB7, unpaired surrogates. One warning for the body: with more than one code page it gives the total, says what happened in each of the first eight (in the order of their numbers) and counts the rest. The first 64 code pages met are counted one by one; past them the rest are counted together, and the message says "at least" so many more |
 | `image.unsupported_encoding` | warning | with `ImagesData`, a picture in a format whose bytes cannot be given as a file (device-dependent bitmap, OS/2 metafile, no format named) |
 | `input.trailing_data` | info | data follows the document's closing brace; the message gives how many bytes. Its text is in the stored part as `after_end`. On the document when there is no stored part to carry it |
 | `input.unread_content` | warning | content this version does not read: equations (`\mmath`, and equation objects); the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library, names it with the count: "2 equations" |
@@ -228,16 +236,17 @@ bytes, to find the fields counted in warnings; nine levels of a list
 definition; a control word's name up to 32 letters and its number up to
 10 digits, a longer number being taken
 as the largest 32-bit one (the specification bounds both more tightly);
-font names are not read.
+a font's name up to 64 bytes, only to know a symbol font.
 Table nesting deeper than 64 is taken as 64.
 
 ## What is not read
 
 - Code pages other than those listed above (Johab 1361, ...).
-- Fonts with `\fcharset2` (Symbol and other symbol fonts) are not mapped
-  to the characters they draw: bytes below 0x80 are given as ASCII, and
-  bytes above 0x7F are U+FFFD with `text.unmapped_glyphs`, except 0xB7,
-  a bullet (U+2022).
+- Symbol fonts other than Symbol, Wingdings, Wingdings 2, Wingdings 3
+  and Webdings (a font with `\fcharset2` and another name, such as
+  Marlett) are not mapped to the characters they draw: bytes below 0x80
+  are given as ASCII, and bytes above 0x7F are U+FFFD with
+  `text.unmapped_glyphs`, except 0xB7, a bullet (U+2022).
 - List numbers are not computed: the marker is what `\listtext` or
   `\pntext` says, which Word always writes.
 - Equations (`\mmath`), the default text and help text of form fields,

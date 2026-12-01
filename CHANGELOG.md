@@ -4,6 +4,19 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Symbol, Wingdings and Webdings are translated** (audit R4) by
+  core's `symbol`, from the font table's names, as go-fast-ooxml and
+  go-fast-msbin translate them: `a b p` in Symbol reads "α β
+  π", a Wingdings `\'a7` bullet in `\listtext` is the marker
+  "▪", and `\uN` in the private range U+F020 to U+F0FF is the font's
+  code; so does a `SYMBOL` field's result. Bytes above 0x7F in these fonts
+  were U+FFFD with `text.unmapped_glyphs` ("N characters in Symbol fonts
+  are U+FFFD"), and bytes below as ASCII. The font's name is read up to 64
+  bytes. Corpus: 2 dev and 71 bench files change, 865 characters in all
+  (437 minus signs that were hyphens, 90 Wingdings bullets that were
+  U+FFFD, 62 bullets that were middle dots, 41 private-range codes);
+  `text.unmapped_glyphs` leaves 1 dev and 23 bench files. No held-out
+  file changes.
 - **Bold, italic, underline, strikethrough and the vertical position a
   style sets are spans** (audit R9): a paragraph style (`\s`) or a
   character style (`\cs`), followed through `\sbasedon`, as its `\v`

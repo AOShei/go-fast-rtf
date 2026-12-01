@@ -553,7 +553,9 @@ func numberFormat(s string) string {
 func (r *reader) fontWord(name string, v int32) {
 	switch name {
 	case "f":
+		r.fontNamed()
 		r.curFont = v
+		r.fontName = r.fontName[:0]
 		if _, ok := r.fonts[v]; !ok {
 			if len(r.fonts) < maxDefs {
 				r.fonts[v] = font{}

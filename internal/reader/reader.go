@@ -15,6 +15,7 @@ import (
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/charset"
+	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-rtf/internal/token"
 )
 
@@ -128,7 +129,16 @@ func (s *strbuf) String() string { return string(s.b) }
 type font struct {
 	cp  int
 	cpg int // set by \cpg, which wins over \fcharset
+	// sym is the symbol font its name names (Symbol, Wingdings,
+	// Webdings), whose codes are translated to Unicode by core's symbol,
+	// as go-fast-ooxml and go-fast-msbin translate them; symbol.None for
+	// any other.
+	sym symbol.Font
 }
+
+// maxFontName bounds the name of a font that is read: it is used only to
+// know a symbol font, and none is longer.
+const maxFontName = 64
 
 type listDef struct {
 	id     int32
@@ -179,6 +189,7 @@ type reader struct {
 	// maxDefs; it is counted when the entry's group ends.
 	fontDropped bool
 	curFont     int32             // font being defined in the font table
+	fontName    []byte            // the name of the font being defined, up to maxFontName
 	styles      map[int32]*style  // paragraph styles (and section and table styles)
 	cstyles     map[int32]*style  // character styles
 	lists       map[int32][]int32 // list id -> \levelnfc of each level
@@ -461,9 +472,12 @@ func (r *reader) close() {
 		g.onClose = nil
 		f()
 	}
-	if g.dest == dFontTbl && r.fontDropped {
-		r.fontDropped = false
-		r.cutItems(atBody, fontsCut, maxDefs)
+	if g.dest == dFontTbl {
+		if r.fontDropped {
+			r.fontDropped = false
+			r.cutItems(atBody, fontsCut, maxDefs)
+		}
+		r.fontNamed() // an entry that ends without its ";"
 	}
 	r.stack = r.stack[:len(r.stack)-1]
 	if len(r.stack) == 0 {
@@ -522,6 +536,41 @@ func (r *reader) afterEnd(t token.Token) {
 	}
 }
 
+// fontNamed ends the name of the font being defined: a symbol font is
+// known by its name.
+func (r *reader) fontNamed() {
+	if len(r.fontName) == 0 {
+		return
+	}
+	if sym := symbol.ByName(string(r.fontName)); sym != symbol.None {
+		if f, ok := r.fonts[r.curFont]; ok {
+			f.sym = sym
+			r.fonts[r.curFont] = f
+		}
+	}
+	r.fontName = r.fontName[:0]
+}
+
+// symFont is the symbol font of the current font, or symbol.None.
+func (r *reader) symFont() symbol.Font {
+	if f, ok := r.fonts[r.top().c.font]; ok {
+		return f.sym
+	}
+	return symbol.None
+}
+
+// symbolByte gives the character that code b stands for in the symbol
+// font sym, or U+FFFD, counted with text.unmapped_glyphs, for a code the
+// font gives none.
+func (r *reader) symbolByte(sym symbol.Font, b byte) {
+	if c, ok := sym.Rune(b); ok {
+		r.put(c)
+		return
+	}
+	r.miss(charset.Symbol)
+	r.put(unmapped)
+}
+
 // codePage is the code page of text in the current font.
 func (r *reader) codePage() int {
 	g := r.top()
@@ -537,9 +586,23 @@ func (r *reader) text(data []byte) {
 	switch g.dest {
 	case dFontTbl:
 		// A font table entry ends with ";", in a group of its own or not.
-		if r.fontDropped && bytes.IndexByte(data, ';') >= 0 {
+		end := bytes.IndexByte(data, ';')
+		if r.fontDropped && end >= 0 {
 			r.fontDropped = false
 			r.cutItems(atBody, fontsCut, maxDefs)
+		}
+		if g.star {
+			return // \*\falt and the like: not the font's name
+		}
+		name := data
+		if end >= 0 {
+			name = data[:end]
+		}
+		if room := maxFontName - len(r.fontName); room > 0 {
+			r.fontName = append(r.fontName, name[:min(len(name), room)]...)
+		}
+		if end >= 0 {
+			r.fontNamed()
 		}
 		return
 	case dPict:
@@ -571,6 +634,21 @@ func (r *reader) text(data []byte) {
 		data = data[n:]
 	}
 	if len(data) == 0 {
+		return
+	}
+	if sym := r.symFont(); sym != symbol.None {
+		// Text typed in a symbol font: each byte is a code of the font.
+		r.flushBytes()
+		for _, b := range data {
+			switch {
+			case b == '\t':
+				r.put('\t')
+			case b < 0x20:
+				r.removed++
+			default:
+				r.symbolByte(sym, b)
+			}
+		}
 		return
 	}
 	cp := r.codePage()
@@ -615,6 +693,11 @@ func (r *reader) hex(b byte) {
 	}
 	if r.ucLeft > 0 {
 		r.ucLeft--
+		return
+	}
+	if sym := r.symFont(); sym != symbol.None && b >= 0x20 {
+		r.flushBytes()
+		r.symbolByte(sym, b)
 		return
 	}
 	cp := r.codePage()
@@ -705,6 +788,14 @@ func (r *reader) unicode(v int32) {
 		return
 	case c > 0x10FFFF:
 		c = unmapped
+	}
+	if sym := r.symFont(); sym != symbol.None {
+		// In a symbol font, a character of 0x20 to 0xFF, or of U+F020 to
+		// U+F0FF where Word puts the font's codes, is a code of the font.
+		if code, ok := symbol.Code(c); ok {
+			r.symbolByte(sym, code)
+			return
+		}
 	}
 	r.put(c)
 }
@@ -887,7 +978,7 @@ func unmappedMessage(cp, n int) string {
 	case cp == -1:
 		return fmt.Sprintf("%d unpaired surrogate code units in \\u escapes are U+FFFD", n)
 	case cp == charset.Symbol:
-		return fmt.Sprintf("%d characters in Symbol fonts are U+FFFD", n)
+		return fmt.Sprintf("%d characters in symbol fonts (Symbol, Wingdings, Webdings, or with \\fcharset2) are U+FFFD", n)
 	case doubleByte(cp):
 		return fmt.Sprintf("%d characters have no mapping in code page %d, or are a lead byte with no trail byte, and are U+FFFD", n, cp)
 	case !known(cp):

@@ -182,7 +182,7 @@ Besides the shared codes (`limit.exceeded`, `part.no_text`,
 | `input.unread_content` | warning | content this version does not read: equations (`\mmath`); the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library, names it with the count: "2 equations" |
 | `text.control_characters_removed` | info | control characters with no meaning as text (in `\'xx`, `\uN` or the bytes of the text) were removed, in the body or the metadata; the message gives the count. Raw line breaks in the source are not text and are not counted |
 
-This library has no codes of its own. `rtf.unread_content` and `rtf.control_characters_removed`, before v0.2.0, are the two shared codes above; the Go names `WarnUnreadContent` and `WarnControlCharsRemoved` are deprecated and have the shared values.
+This library has no codes of its own. `rtf.unread_content` and `rtf.control_characters_removed`, before v0.2.0, are the two shared codes above; the Go names `WarnUnreadContent` and `WarnControlCharsRemoved`, deprecated since then, were removed after v0.4.3: use `gofastcore.WarnInputUnreadContent` and `gofastcore.WarnTextControlCharactersRemoved`.
 
 ## Limits
 

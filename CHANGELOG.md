@@ -12,6 +12,13 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
   rejects a `Continued` block that follows one of its kind in its part,
   which this library never writes. `part.no_text` was already info.
 
+- **Breaking: the deprecated warning names are removed** (audit R10):
+  `WarnUnreadContent` and `WarnControlCharsRemoved`, deprecated since
+  v0.2.0, when the events became the shared codes. Use
+  `gofastcore.WarnInputUnreadContent` and
+  `gofastcore.WarnTextControlCharactersRemoved`, which have the same
+  values. The list of the codes this library raises moves to the package
+  documentation.
 - **One wording for budgets and active content** (core v0.2.0's
   helpers): `limit.exceeded` for the text budget reads "the limit on
   text (Limits.MaxTextBytes) was reached; the document is cut off there"

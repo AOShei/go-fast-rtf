@@ -5,8 +5,8 @@ into the shared go-fast document model,
 [`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.4.3 (2026-11-30).** Built on go-fast-core v0.1.31
-(schema 0.2).
+**Status: v0.4.3 (2026-11-30), the last release.** The main branch is
+built on go-fast-core v0.2.0 (schema 0.3); see [CHANGELOG.md](CHANGELOG.md).
 
 **Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory):
 
@@ -66,14 +66,14 @@ never shows, a second part of kind `stored` follows it (see below);
 | `HYPERLINK` field | with `Options.Spans`, a span with `Href` over the result (`\l` gives `#anchor`); in a table cell, `Table.Cells[].Href`. A picture in the result (`\pict`, `\shppict`, a shape's picture), which is itself the link, carries the address as `Image.Href`, with or without `Options.Spans`; it counts against the text budget as other link targets do |
 | `\pict` | `image` after its paragraph: `Image.ID` `pict-N`, MIME from `\pngblip`, `\jpegblip`, `\emfblip`, `\wmetafile`, `\macpict`, `\dibitmap`, `\wbitmap`; pixel size from the PNG or JPEG header, or `\picw`/`\pich` for bitmaps; alt text from `wzDescription` of `\picprop` or of the shape. `\nonshppict` and `\shprslt` (copies for old readers) are skipped |
 | `\shptxt`, `\dptxbxtext` | the text of a text box (of a shape, or of a Word 6/95 drawing object `\do`): its blocks follow the paragraph the shape is in, after the shape's own picture (go-fast-core's rule for authors 10); a picture or a shape in the text box follows the box's paragraph it stands in |
-| `\object` | the object's `\result` is read as content; the embedded data (`\objdata`, an OLE 1.0 stream) is handed to `Options.Child`, unpacked from a `Package` to the file it packages; linked objects are listed, not read |
+| `\object` | the object's `\result` is read as content. The embedded data (`\objdata`, an OLE 1.0 object) is taken out of its OLE wrapping by go-fast-core's `oleobject`, as go-fast-msbin and go-fast-ooxml take theirs, and handed to `Options.Child`: the file a `Package` object wraps, under its own label; the file in the `Package` (an Office Open XML file), `CONTENTS` (a PDF, for one) or `\x01Ole10Native` stream of an OLE2 object; a Word, Excel or PowerPoint 97-2003 document as the compound file it is, named with its extension. The media type is the one the object's class gives (`Excel.Sheet.12` an .xlsx file, `AcroExch.Document` a PDF), with the format's extension added to the name (`Excel.Sheet.12.xlsx`), or, where the class gives none, the file's first bytes (a PDF, an RTF file, a compound file); otherwise it is empty. An equation (an object of class `Equation.N`, Equation Editor's and MathType's, or one holding an `Equation Native` stream) is counted as an equation in `input.unread_content` and not handed on; its `\result`, the picture of it, is read. Linked objects, and embedded objects that say they are links, are listed, not read, and counted in `input.external_reference` |
 | paragraph borders (`\brdrb`, `\box`, ...) | not read. An empty paragraph with only a bottom border gives no block, as any empty paragraph: a border is not a declared break, and no `thematic_break` is inferred from it. A bordered paragraph with text, and a `* * *` paragraph, stay paragraphs. RTF has no paragraph-level horizontal-rule control word; a `thematic_break` is emitted only where the file itself declares one: Word's horizontal line, a shape or inline picture with the property `fHorizRule` (`Origin` `native`, in place of the line's picture) |
 | `\fromhtml1` (HTML encapsulated by Outlook, [MS-OXRTFEX]) | the HTML is de-encapsulated (the `\*\htmltag` groups and the text outside `\htmlrtf` runs; `\par` and `\line` as CRLF, `\tab` as a tab, `\'hh` as that byte, `\uN` as UTF-8 under `\ansicpg65001` and as `&#N;` otherwise) and handed to `Options.Child` as `body.html`, `text/html; charset=` the WHATWG label of `\ansicpg` (no charset for a code page with none); it is the first of `Children`. When the child comes back extracted with blocks, the body gives no blocks (the HTML is the message; the RTF only repeats it); otherwise the RTF is read as usual. This library does not read HTML: the caller's `Options.Child` must, as go-fast-email's command does; `gofastrtf` does not, so it shows the RTF reading. `\fromtext` is read as RTF |
 | `\header*`, `\footer*` | `header`, `footer` blocks where they stand |
 | `\*\formfield` with `\*\ffl` | `note` of type `choices`, one value per line, `Attrs["field"]` from `\*\ffname`; it follows the paragraph |
 | `\*\bkmkstart` at the start of a paragraph | `Loc.Anchor` |
 | `\info` | `Metadata`: `title`, `subject`, `author` (one entry), `keywords` (one entry), `creatim`, `revtim`; `operator`, `company`, `manager`, `category`, `comment`, `doccomm`, `hlinkbase`, `printim` (`printed`), `buptim` (`backed_up`) in `Extra`; `\deflang` gives `Language` for common languages |
-| `\*\generator` | `Metadata.Application`, and a stored block |
+| `\*\generator` | `Metadata.Application` only: the program that wrote the file is metadata, as in every go-fast library (go-fast-core v0.2.0 removed the stored kind `generator`) |
 
 Text is decoded through `\uN` (with the `\ucN` fallback bytes skipped,
 surrogate pairs joined) and `\'hh` through the code page of the current font
@@ -161,7 +161,6 @@ In the stored part:
 
 | `stored` | What |
 |---|---|
-| `generator` | `\*\generator`, the program that wrote the file |
 | `document_variable` | `\*\docvar {name}{value}`, as `name: value`, with `Attrs["name"]` |
 | `custom_property` | `\*\userprops`: `\propname` and `\staticval`, as `name: value` |
 | `after_end` | text after the closing brace of the document. The part carries `input.trailing_data`, whose message gives the number of bytes after the brace. White space, NUL bytes and `0x1A` (Ctrl-Z, the DOS end-of-file mark) alone there are not data: they give neither a block nor the warning. Any other byte counts, however few |
@@ -175,25 +174,26 @@ Besides the shared codes (`limit.exceeded`, `part.no_text`,
 |---|---|---|
 | `input.repaired` | info | the file ends inside open groups; it was read as far as it goes |
 | `input.external_reference` | warning | a linked object, an `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field, a remote `\*\template`; nothing was fetched. A field's type is the first word of its instruction as go-fast-core's `fieldcode` reads it, as for .doc and .docx; a field nested in another's instruction counts too. A `LINK` field together with the linked object it shows (`\objlink`, `\objautlink` in its result) is one place, as go-fast-core counts places and go-fast-msbin and go-fast-ooxml count them. The message gives the number of places, worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library: "2 references to files or addresses outside the document; nothing was fetched" |
-| `input.active_content` | info | a `DDE` or `DDEAUTO` field, an ActiveX control (`\objocx`); nothing was run |
+| `input.active_content` | info | a `DDE` or `DDEAUTO` field, an ActiveX control (`\objocx`); nothing was run. The message, worded by go-fast-core's `ActiveContentMessage` as in every go-fast library, names each kind with its number: "2 DDE fields, 1 ActiveX control; none of it is run" |
 | `text.tracked_changes` | info | the document has insertions (`\revised`) or deletions (`\deleted`) |
 | `text.unmapped_glyphs` | warning | bytes in a code page that is not decoded, bytes above 0x9F (pairs, in a double-byte code page) their code page leaves undefined, bytes above 0x7F in a Symbol font (`\fcharset2`) other than 0xB7, unpaired surrogates. One warning for the body: with more than one code page it gives the total, says what happened in each of the first eight (in the order of their numbers) and counts the rest. The first 64 code pages met are counted one by one; past them the rest are counted together, and the message says "at least" so many more |
 | `image.unsupported_encoding` | warning | with `ImagesData`, a picture in a format whose bytes cannot be given as a file (device-dependent bitmap, OS/2 metafile, no format named) |
 | `input.trailing_data` | info | data follows the document's closing brace; the message gives how many bytes. Its text is in the stored part as `after_end`. On the document when there is no stored part to carry it |
-| `input.unread_content` | warning | content this version does not read: equations (`\mmath`); the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library, names it with the count: "2 equations" |
+| `input.unread_content` | warning | content this version does not read: equations (`\mmath`, and equation objects); the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library, names it with the count: "2 equations" |
+| `input.stream_damaged` | warning | an embedded object's compound file could not be read to its end; what was read of its file is handed on. The message gives the number of objects |
 | `text.control_characters_removed` | info | control characters with no meaning as text (in `\'xx`, `\uN` or the bytes of the text) were removed, in the body or the metadata; the message gives the count. Raw line breaks in the source are not text and are not counted |
 
-This library has no codes of its own. `rtf.unread_content` and `rtf.control_characters_removed`, before v0.2.0, are the two shared codes above; the Go names `WarnUnreadContent` and `WarnControlCharsRemoved` are deprecated and have the shared values.
+This library has no codes of its own. `rtf.unread_content` and `rtf.control_characters_removed`, before v0.2.0, are the two shared codes above; the Go names `WarnUnreadContent` and `WarnControlCharsRemoved`, deprecated since then, were removed after v0.4.3: use `gofastcore.WarnInputUnreadContent` and `gofastcore.WarnTextControlCharactersRemoved`.
 
 ## Limits
 
 | Limit | Default | What it bounds |
 |---|---|---|
 | `Limits.MaxInputBytes` | 1 GiB | the file; larger is `ErrLimitExceeded` |
-| `Limits.MaxTextBytes` | 256 MiB (core) | text of blocks, cells, markers and link targets, with `BlockCost` and `CellCost`, shared with embedded documents; the body is cut off at the limit with `limit.exceeded` |
-| `Limits.MaxDecodedBytes` | 1 GiB | picture bytes kept with `ImagesData`, embedded object data and encapsulated HTML handed to `Options.Child`, shared with embedded documents; past it, pictures have no data and objects are listed, not read |
+| `Limits.MaxTextBytes` | 256 MiB (core) | text of blocks, cells, markers and link targets, with `BlockCost` and `CellCost`, shared with embedded documents; the body is cut off at the limit with `limit.exceeded`, worded by core's `TextLimitMessage`: "the limit on text (Limits.MaxTextBytes) was reached; the document is cut off there" |
+| `Limits.MaxDecodedBytes` | 1 GiB | picture bytes kept with `ImagesData`, embedded object data and encapsulated HTML handed to `Options.Child`, shared with embedded documents; past it, pictures have no data and objects are listed, not read, with `limit.exceeded` worded by core's `DecodeLimitMessage`; encapsulated HTML past it is listed and not handed on (the RTF is read), with `limit.exceeded` on the document |
 | `Extractor.MaxGroupDepth` | 1024 | nesting of groups; deeper groups are not read, with `limit.exceeded` |
-| `Limits.MaxDepth` | 4 (core) | nesting of embedded documents |
+| `Limits.MaxDepth` | 4 (core) | nesting of embedded documents; an object past it is listed with `limit.exceeded` (core's `ExtractChild`) |
 
 Smaller fixed bounds: a field instruction or index entry holds 32 KiB, a
 metadata item 64 KiB, the generator (`\*\generator`) 4 KiB, a document
@@ -261,7 +261,7 @@ only; JSON always has everything:
 | Flag | Effect |
 |---|---|
 | `-furniture` | in Markdown and text, include running headers and footers |
-| `-stored[=kinds]` | in Markdown and text, include stored data (data the file keeps but shows nowhere): all of it (`-stored`, `=true`, `=all`), or with =kinds only those kinds, comma- or `+`-separated (core's `StoredKindNames()`; those RTF writes are `field_code`, `document_variable`, `after_end`, `generator` and `custom_property`). `=false` or `=` turn it off; an unknown kind is an error listing the kinds, exit status 2 |
+| `-stored[=kinds]` | in Markdown and text, include stored data (data the file keeps but shows nowhere): all of it (`-stored`, `=true`, `=all`), or with =kinds only those kinds, comma- or `+`-separated (core's `StoredKindNames()`; those RTF writes are `field_code`, `document_variable`, `after_end` and `custom_property`). `=false` or `=` turn it off; an unknown kind is an error listing the kinds, exit status 2 |
 | `-part-markers` | in Markdown and text, put a line before each part saying which part it is |
 | `-children` (default true) | in Markdown and text, include embedded documents (here, objects the command reads: embedded RTF files), each after a line naming it (`[child 1: name]` in text, `<!-- child 1: name -->` in Markdown); a child that was not read gives only that line; `-children=false` leaves them out |
 | `-exclude-display[=reasons]` | in Markdown and text, leave out what the file declares not displayed: all of it (alone, `=true` or `=all`), or with `=reasons` only those reasons (`hidden`, `no_ink`, joined by `,` or `+`); `=false` or `=` turns it off, and any other value, `unknown` included, is an error |

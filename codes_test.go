@@ -28,9 +28,6 @@ func TestSharedCodes(t *testing.T) {
 	if w, ok := warningOf(one.Parts[0].Warnings, gofastcore.WarnInputUnreadContent); !ok || w != "1 equation" {
 		t.Errorf("one equation: %q", w)
 	}
-	if WarnControlCharsRemoved != gofastcore.WarnTextControlCharactersRemoved || WarnUnreadContent != gofastcore.WarnInputUnreadContent {
-		t.Error("the deprecated names do not have the core values")
-	}
 }
 
 // warningOf returns the message of the first warning with code.

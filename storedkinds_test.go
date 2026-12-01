@@ -29,7 +29,10 @@ func TestStoredKindNamesComplete(t *testing.T) {
 			}
 		}
 	}
-	for _, k := range []string{gofastrtf.StoredGenerator, gofastrtf.StoredCustomProperty} {
+	if seen["generator"] {
+		t.Error("the generator is a stored block; it is metadata only")
+	}
+	for _, k := range []string{gofastcore.StoredDocumentVariable, gofastrtf.StoredCustomProperty, gofastcore.StoredAfterEnd, gofastcore.StoredFieldCode} {
 		if !seen[k] {
 			t.Errorf("listed kind %q not produced by the fixture", k)
 		}

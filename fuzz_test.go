@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/cfb/cfbtest"
 )
 
 // FuzzExtract checks that no input makes the extractor panic, run away or
@@ -29,6 +30,11 @@ func FuzzExtract(f *testing.F) {
 		wrap(`\trowd\clcbpat1\cellx100\clcbpat2\cellx200\pard\intbl\cf2 a\cell\cf1 b\cell\row{\shp{\*\shpinst{\sp{\sn fillColor}{\sv 0}}{\sp{\sn fFilled}{\sv 1}}{\shptxt\cf2 t\par}}}{\*\do\dptxbx{\dptxbxtext x\par}}\par`),
 		wrap(`\pard a{\shpgrp{\*\shpinst{\sp{\sn fHidden}{\sv 1}}{\shp{\*\shpinst{\shptxt\trowd\cellx100\pard\intbl {\v b}c\cell\row d\par}{\sp{\sn fHidden}{\sv 0}}}}}}\par`) + "\r\n\x1a",
 		encapsulated,
+		// OLE2 objects, unwrapped by core's oleobject: an Office Open XML
+		// package, a Word document, an equation.
+		wrap(`{\object\objemb{\*\objclass Excel.Sheet.12}{\*\objdata ` + ole1("Excel.Sheet.12", cfbtest.Compound(map[string][]byte{"Package": []byte("PK\x03\x04")})) + `}{\result r}}` +
+			`{\object\objemb{\*\objdata ` + ole1("Word.Document.8", cfbtest.Compound(map[string][]byte{"WordDocument": []byte("d")})) + `}}` +
+			`{\object\objemb{\*\objdata ` + ole1("Equation.3", cfbtest.Compound(map[string][]byte{"Equation Native": {1}})) + `}}\par`),
 	} {
 		f.Add([]byte(s))
 	}

@@ -13,11 +13,10 @@ import (
 	"github.com/AOShei/go-fast-rtf/internal/reader"
 )
 
-// Values of Attrs["stored"] particular to RTF. They are core's values,
-// gofastcore.StoredGenerator and gofastcore.StoredCustomProperty.
+// Values of Attrs["stored"] particular to RTF. It is core's value,
+// gofastcore.StoredCustomProperty. The program that wrote the document
+// (\*\generator) is metadata only, Metadata.Application.
 const (
-	// StoredGenerator: the program that wrote the document (\generator).
-	StoredGenerator = gofastcore.StoredGenerator
 	// StoredCustomProperty: a custom document property (\userprops),
 	// with its name in Attrs["name"].
 	StoredCustomProperty = gofastcore.StoredCustomProperty
@@ -36,44 +35,6 @@ const (
 	// DefaultMaxGroupDepth bounds how deeply groups may nest. Groups
 	// nested deeper are not read, and the body carries limit.exceeded.
 	DefaultMaxGroupDepth = 1024
-)
-
-// Warning codes. This library raises only the codes shared by all go-fast
-// libraries (gofastcore); besides the ones about parts, limits and
-// embedded documents, these:
-//
-//	text.control_characters_removed  control characters with no meaning as
-//	                          text were removed; the message gives the count
-//	input.unread_content      content this version does not read (an
-//	                          equation); the message names it
-//	input.active_content      a DDE or DDEAUTO field, or an ActiveX control
-//	input.external_reference  a linked object, an INCLUDEPICTURE,
-//	                          INCLUDETEXT, INCLUDE, LINK or IMPORT field, a
-//	                          remote template
-//	input.repaired            the file ends before its groups are closed
-//	text.tracked_changes      the document has tracked changes
-//	text.unmapped_glyphs      bytes in a code page that is not decoded, or
-//	                          with no character in their code page
-//	input.trailing_data       data follows the document's closing brace; its
-//	                          text is in the stored part as after_end
-//	image.unsupported_encoding
-//	structure.heading_level_clamped
-const (
-	// WarnUnreadContent was rtf.unread_content, raised when the file
-	// holds content of a kind this version does not read (an equation).
-	//
-	// Deprecated: the event is go-fast-core's shared code
-	// input.unread_content (gofastcore.WarnInputUnreadContent) since
-	// v0.2.0; this name has that value.
-	WarnUnreadContent = gofastcore.WarnInputUnreadContent
-	// WarnControlCharsRemoved was rtf.control_characters_removed, raised
-	// when control characters with no meaning as text were removed.
-	//
-	// Deprecated: the event is go-fast-core's shared code
-	// text.control_characters_removed
-	// (gofastcore.WarnTextControlCharactersRemoved) since v0.2.0; this
-	// name has that value.
-	WarnControlCharsRemoved = gofastcore.WarnTextControlCharactersRemoved
 )
 
 // Extractor extracts RTF files. The zero value is ready to use and safe for
@@ -176,7 +137,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	case depth < 0:
 		depth = 1 << 30
 	}
-	html, err := extractHTML(ctx, opts, io.NewSectionReader(r, start, size-start), dec, depth)
+	html, htmlCut, err := extractHTML(ctx, opts, io.NewSectionReader(r, start, size-start), dec, depth)
 	if err != nil {
 		return nil, err
 	}
@@ -193,6 +154,12 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if html != nil {
 		doc.Children = append([]*gofastcore.Document{html}, doc.Children...)
 	}
+	if htmlCut {
+		// The bound is reached; what the document holds is still read,
+		// from its RTF, but the HTML is not handed on.
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			gofastcore.DecodeLimitMessage("the HTML the document encapsulates (\\fromhtml1) is listed and not handed on; its RTF is read instead"))
+	}
 	doc.Source = gofastcore.Source{Format: "rtf", Name: opts.Name, MIME: "application/rtf", Size: size}
 	return doc, nil
 }
@@ -205,26 +172,26 @@ const HTMLName = "body.html"
 // \fromhtml1 ([MS-OXRTFEX]) and hands it to opts.ExtractChild as
 // text/html. It returns nil for a document that does not declare it. The
 // HTML counts against the decode budget; HTML longer than the budget
-// allows is not handed over, and the child is listed only.
-func extractHTML(ctx context.Context, opts *gofastcore.Options, src io.Reader, dec *gofastcore.DecodeBudget, depth int) (*gofastcore.Document, error) {
+// allows is not handed over, the child is listed only, and cut is true.
+func extractHTML(ctx context.Context, opts *gofastcore.Options, src io.Reader, dec *gofastcore.DecodeBudget, depth int) (doc *gofastcore.Document, cut bool, err error) {
 	res, err := htmlrtf.Extract(ctx, src, max(dec.Left(), 0), depth)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, false, ctx.Err()
 		}
-		return nil, fmt.Errorf("gofastrtf: %v: %w", err, gofastcore.ErrMalformed)
+		return nil, false, fmt.Errorf("gofastrtf: %v: %w", err, gofastcore.ErrMalformed)
 	}
 	if !res.Found {
-		return nil, nil
+		return nil, false, nil
 	}
 	mime := "text/html"
 	if cs := htmlrtf.Charset(res.CodePage); cs != "" {
 		mime += "; charset=" + cs
 	}
 	if res.Cut || !dec.Take(int64(len(res.HTML))) {
-		return opts.ExtractChild(ctx, HTMLName, mime, nil, 0), nil
+		return opts.ExtractChild(ctx, HTMLName, mime, nil, 0), true, nil
 	}
-	return opts.ExtractChild(ctx, HTMLName, mime, bytes.NewReader(res.HTML), int64(len(res.HTML))), nil
+	return opts.ExtractChild(ctx, HTMLName, mime, bytes.NewReader(res.HTML), int64(len(res.HTML))), false, nil
 }
 
 // hasBlocks reports whether the HTML child gave any blocks. The body

@@ -2,9 +2,9 @@
 // of the go-fast libraries (github.com/AOShei/go-fast-core).
 //
 // A document has one part, the body (part 1), and after it, when the file
-// stores data it never shows (document variables, custom properties, the
-// name of the program that wrote it, text after the document's closing
-// brace, as after_end), a stored part. Stored data carries no display
+// stores data it never shows (document variables, custom properties, text
+// after the document's closing brace, as after_end), a stored part. The
+// name of the program that wrote it is Metadata.Application. Stored data carries no display
 // reason.
 //
 //	doc, err := gofastrtf.Extract(ctx, f, size, nil)
@@ -33,4 +33,25 @@
 // of the document's children. When the child comes back with blocks, the
 // body gives none; otherwise the RTF is read as usual. This library does
 // not read HTML itself.
+//
+// This library raises only the warning codes shared by all go-fast
+// libraries (gofastcore); besides the ones about parts, limits and
+// embedded documents, these:
+//
+//	text.control_characters_removed  control characters with no meaning as
+//	                          text were removed; the message gives the count
+//	input.unread_content      content this version does not read (an
+//	                          equation); the message names it
+//	input.active_content      a DDE or DDEAUTO field, or an ActiveX control
+//	input.external_reference  a linked object, an INCLUDEPICTURE,
+//	                          INCLUDETEXT, INCLUDE, LINK or IMPORT field, a
+//	                          remote template
+//	input.repaired            the file ends before its groups are closed
+//	text.tracked_changes      the document has tracked changes
+//	text.unmapped_glyphs      bytes in a code page that is not decoded, or
+//	                          with no character in their code page
+//	input.trailing_data       data follows the document's closing brace; its
+//	                          text is in the stored part as after_end
+//	image.unsupported_encoding
+//	structure.heading_level_clamped
 package gofastrtf

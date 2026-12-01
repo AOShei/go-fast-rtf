@@ -2,6 +2,70 @@
 
 ## Unreleased
 
+Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
+
+- **Schema 0.3.** Documents say `schema_version` 0.3. Of core v0.2.0's
+  changes, these bear on this library: the stored kind `generator` is
+  gone (below); `-stored=generator` is now an error listing the kinds;
+  an embedded object past `Limits.MaxDepth` is listed with
+  `limit.exceeded` (error), no longer `child.not_extracted`; `Validate`
+  rejects a `Continued` block that follows one of its kind in its part,
+  which this library never writes. `part.no_text` was already info.
+
+- **Embedded objects are unwrapped with core's `oleobject`** (audit
+  R6), as go-fast-msbin unwraps them and go-fast-ooxml and go-fast-odf
+  are changing to: the file an OLE2 object holds in its `Package` (an
+  Office Open XML file), `CONTENTS` (a PDF) or `\x01Ole10Native` stream
+  is handed to `Options.Child`, and a Word, Excel or PowerPoint 97-2003
+  document as its compound file, named with its extension
+  (`Report.doc`). Every object but a `Package` was handed on as the
+  compound file around it, which no extractor reads. The media type is
+  the one the class gives (`Excel.Sheet.12`, `Word.Document.12`,
+  `PowerPoint.Show.12`, `AcroExch.Document`), the name then taking the
+  format's extension (`Excel.Sheet.12.xlsx`), or the file's first bytes
+  (a PDF, an RTF file, a compound file); it was always empty. **An
+  equation object** (`Equation.3`, MathType's `Equation.DSMT4`, or an
+  `Equation Native` stream) is counted as an equation in
+  `input.unread_content` and is no longer handed on as a child; its
+  picture (`\result`) is read as before. An embedded object whose own
+  flag says it is a link is counted in `input.external_reference` and
+  listed. An object stream that cannot be read to its end gives what was
+  read, with `input.stream_damaged`. A `Package` label cut at its 4 KiB
+  bound is reported as "embedded file labels (Package) are cut at 4096
+  bytes (1)", by count, as core's `Unpackage` gives no length.
+- **Breaking: the deprecated warning names are removed** (audit R10):
+  `WarnUnreadContent` and `WarnControlCharsRemoved`, deprecated since
+  v0.2.0, when the events became the shared codes. Use
+  `gofastcore.WarnInputUnreadContent` and
+  `gofastcore.WarnTextControlCharactersRemoved`, which have the same
+  values. The list of the codes this library raises moves to the package
+  documentation.
+- **One wording for budgets and active content** (core v0.2.0's
+  helpers): `limit.exceeded` for the text budget reads "the limit on
+  text (Limits.MaxTextBytes) was reached; the document is cut off there"
+  (`TextLimitMessage`; "the stored data is cut off there" for the stored
+  part), and for the decode budget "the limit on decoded bytes
+  (Limits.MaxDecodedBytes) was reached; pictures past it have no data,
+  and embedded objects past it are listed and not read"
+  (`DecodeLimitMessage`), where this library wrote "the text limit was
+  reached; ..." and "the decoded data limit was reached; ...".
+  `input.active_content` is worded by `ActiveContentMessage`, each kind
+  with its number: "2 DDE fields, 1 ActiveX control; none of it is run",
+  where it wrote "3 fields or controls that run commands or programs;
+  nothing was run". The numbers do not change.
+- **Encapsulated HTML kept back by the decode budget is reported**: a
+  `\fromhtml1` document whose HTML is longer than what is left of
+  `Limits.MaxDecodedBytes` listed the HTML child and read the RTF with no
+  warning on the document; it now carries `limit.exceeded` (core: a bound
+  that cuts or leaves out says so).
+- **The generator is metadata only** (core v0.2.0's rule; audit R8):
+  `\*\generator` gives `Metadata.Application` and no longer a stored
+  block of kind `generator`, which core v0.2.0 removes; no other go-fast
+  library wrote one. **Breaking:** `StoredGenerator`, the re-export of
+  core's constant, is removed (go-fast-email's command test used it). The
+  generator's 4 KiB bound is now reported on the document, with the
+  metadata, and the stored part is not made for a generator alone.
+
 Pins go-fast-core v0.1.34 (after v0.1.31, the release's; v0.1.32 and
 v0.1.33 came between).
 

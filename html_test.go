@@ -114,6 +114,12 @@ func TestEncapsulatedHTMLBudget(t *testing.T) {
 	if c.html != nil || len(doc.Parts[0].Blocks) != 1 || len(doc.Children) != 1 {
 		t.Errorf("html %d bytes, blocks %+v, children %d", len(c.html), doc.Parts[0].Blocks, len(doc.Children))
 	}
+	// The bound that kept the HTML back is reported, worded by core.
+	want := gofastcore.DecodeLimitMessage(`the HTML the document encapsulates (\fromhtml1) is listed and not handed on; its RTF is read instead`)
+	if len(doc.Warnings) != 1 || doc.Warnings[0].Code != gofastcore.WarnLimitExceeded || doc.Warnings[0].Message != want ||
+		doc.Warnings[0].Severity != gofastcore.SeverityError {
+		t.Errorf("warnings %+v", doc.Warnings)
+	}
 }
 
 // TestEncapsulatedFiles reads RTF bodies of Outlook messages from the

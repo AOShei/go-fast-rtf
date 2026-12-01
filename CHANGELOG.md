@@ -2,9 +2,15 @@
 
 ## Unreleased
 
-Pins go-fast-core v0.2.1 (schema 0.3), after v0.1.34 (v0.2.0 came
-between).
+Pins go-fast-core v0.2.2 (schema 0.3), after v0.1.34 (v0.2.0 and
+v0.2.1 came between).
 
+- **Pins go-fast-core v0.2.2** (was v0.2.1), whose `oleobject.Inspect`
+  gives an object's storage whose only stream that could hold the file
+  is empty as the storage itself (`application/x-ole-storage`); its
+  `xmlscan`, which is stricter, is not used here. Over the corpus (94
+  RTF files, the held-out ones run and counted only) and the 1,250 bench
+  documents, as JSON with spans, the output is byte for byte the same.
 - **List numbers by core's `numbering`** (core v0.2.1): the engine this
   library had copied from go-fast-ooxml and go-fast-msbin is now core's,
   the same for the three; the list table and the overrides are read into

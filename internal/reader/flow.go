@@ -226,6 +226,15 @@ func (f *flow) endParaAt(p para, level int) {
 		marker = cleanMarker(f.marker.String())
 		f.r.cutBuf(atBody, "list markers (\\listtext, \\pntext) are cut at", f.marker)
 	}
+	// Every paragraph of a list counts in it, as Word counts it; where
+	// the file gives no \listtext, the label is computed from the list's
+	// definition, as go-fast-ooxml and go-fast-msbin compute Word's. An
+	// empty paragraph counts and gives no block.
+	if p.ls > 0 {
+		if label, ok := f.r.listLabel(p); ok && !hasMarker && label != "" && text != "" {
+			marker, hasMarker = cleanMarker(label), true
+		}
+	}
 	if level > 0 {
 		f.ensureTables(level)
 		f.closeDeeper(level)
@@ -321,11 +330,8 @@ func (r *reader) paraBlock(f *flow, p para, text string, spans []gofastcore.Span
 // the old-style \pn settings, or from its marker.
 func (r *reader) ordered(p para, f *flow, marker string) bool {
 	if p.ls > 0 {
-		if id, ok := r.lsList[p.ls]; ok {
-			if levels := r.lists[id]; int(p.ilvl) < len(levels) && p.ilvl >= 0 {
-				nfc := levels[p.ilvl]
-				return nfc != 23 && nfc != 255
-			}
+		if lv, _, _ := r.numbering.levelFor(int(p.ls), int(p.ilvl)); lv != nil {
+			return lv.format != "bullet" && lv.format != "none"
 		}
 	}
 	if f.pnOrdered != 0 {

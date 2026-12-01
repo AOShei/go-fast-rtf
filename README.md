@@ -58,7 +58,7 @@ never shows, a second part of kind `stored` follows it (see below);
 | `\outlinelevelN`, a paragraph style named `heading N` or with an outline level (followed through `\sbasedon`) | `heading`, level N+1 for `\outlinelevelN`; levels 7 to 10 are clamped to 6 with `Attrs["level"]` and `structure.heading_level_clamped`. A style's own `\outlinelevel` says more than its name |
 | a paragraph style whose name declares a kind (go-fast-core's `KindOfStyle`, the table go-fast-ooxml, go-fast-msbin and go-fast-odf use), its own or that of the style it is based on (`\sbasedon`); the name is what comes before a comma (Word writes aliases after it) | `Title`: `heading` level 1 with `Attrs["style"]` `title`; `Subtitle`: level 2, `subtitle` (both before an outline level, as for .docx and .doc); `Quote`, `Intense Quote`, `Quotations`, `Block Text`: `quote`; `Preformatted Text`, `HTML Preformatted`, `Plain Text`, `Source Code`, `Code`, `Macro Text`: `code`, after a heading's outline level or a list's marker, consecutive paragraphs of code (with no display reason) joined into one block, a line each; `Horizontal Line`: an empty paragraph is a `thematic_break` (`Origin` `native`). Code in the body is kept as written, its indentation and ligatures included, as go-fast-ooxml keeps it; in a table cell, a header or a note it is text like any other |
 | `\listtext`, `\pntext` | the `Marker` of a `list_item` (or of a numbered heading); level from `\ilvl`, or `\pnlvlN`; `Ordered` from the list table's `\levelnfc` for `\ls`, from `\pn` settings, or from the marker |
-| `\ls` without `\listtext` | `list_item` with no marker (numbers are not computed) |
+| `\ls` without `\listtext` | `list_item` (or numbered heading) whose `Marker` is the label Word shows, computed from the list table and the list overrides (`\levelnfc`, `\levelstartat`, `\leveltext`, `\levelnorestart`, `\levellegal`, the level's font for a bullet, `\lfolevel` with `\listoverridestartat` or `\listoverrideformat`) with go-fast-core's `label`, by the numbering go-fast-ooxml and go-fast-msbin use for Word's lists: counters belong to the list, deeper levels start again, every paragraph of a list counts, `\listtext` or not, and an empty one counts and gives no block. `Ordered` is the level's format, an override's included |
 | `\trowd`, `\cellx`, `\cell`, `\row` | `table`; `\clmgf`/`\clmrg` and `\clvmgf`/`\clvmrg` become `Merges`; leading `\trhdr` rows are `HeaderRows`; several paragraphs in a cell are joined by `\n` |
 | `\itapN`, `\nestcell`, `\nestrow` | a nested table is written into the cell that holds it, a line per row, cells separated by tabs |
 | `\footnote` | `footnote` after its paragraph, paragraphs joined by `\n`; `Marker` is its number (`\chftn`) in the document's format (`\ftnnar`, `\aftnnrlc`, ...): arabic for footnotes, lower-case roman for endnotes (`\ftnalt`) unless the document says otherwise |
@@ -233,7 +233,7 @@ of `fHidden` and `fHorizRule`, to match and read them; `\*\template` up to
 2 KiB, only to see whether it is remote; the first 64 words of a field
 instruction, to find a `HYPERLINK` target, and its first word up to 64
 bytes, to find the fields counted in warnings; nine levels of a list
-definition; a control word's name up to 32 letters and its number up to
+definition, and 64 characters of a level's template (`\leveltext`); a control word's name up to 32 letters and its number up to
 10 digits, a longer number being taken
 as the largest 32-bit one (the specification bounds both more tightly);
 a font's name up to 64 bytes, only to know a symbol font.
@@ -247,8 +247,8 @@ Table nesting deeper than 64 is taken as 64.
   Marlett) are not mapped to the characters they draw: bytes below 0x80
   are given as ASCII, and bytes above 0x7F are U+FFFD with
   `text.unmapped_glyphs`, except 0xB7, a bullet (U+2022).
-- List numbers are not computed: the marker is what `\listtext` or
-  `\pntext` says, which Word always writes.
+- Old-style numbering (`\pn`, Word 6 and 95) without `\pntext`: the
+  number is not computed.
 - Equations (`\mmath`), the default text and help text of form fields,
   drawing objects other than text boxes and pictures, `\pmmetafile` data.
 - WordArt: its text, the shape property `gtextUNICODE`, is not read.

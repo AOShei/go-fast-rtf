@@ -4,6 +4,19 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **List numbers are computed where `\listtext` is absent** (B13): the
+  label Word shows, from the list table and the overrides, with core's
+  `label` and the numbering go-fast-ooxml and go-fast-msbin use for
+  Word's lists (copied from them: counters by list, deeper levels
+  starting again, `\levelnorestart`, `\levellegal`, an override's start
+  or format, a bullet in its level's symbol font). Every paragraph of a
+  list counts, with its own `\listtext` or without; an empty one counts
+  and gives no block. Such items had no marker. `Ordered` now follows an
+  override's format too. Corpus: no dev or held-out file changes (Word
+  always writes `\listtext`); of the bench files, 2 have items that an
+  override makes bullets, now unordered, and 1 file written by a Mac
+  program, which writes the number as text in table cells beside `\ls`,
+  now reads "1. 1." there, as Word shows it.
 - **Symbol, Wingdings and Webdings are translated** (audit R4) by
   core's `symbol`, from the font table's names, as go-fast-ooxml and
   go-fast-msbin translate them: `a b p` in Symbol reads "α β

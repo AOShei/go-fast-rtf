@@ -737,3 +737,71 @@ func TestSharedWordings(t *testing.T) {
 		t.Errorf("active content: %q, want %q", got, want)
 	}
 }
+
+// TestListNumbers checks that a list item without \listtext gets the
+// label Word shows, computed from the list's definition with core's
+// label, as go-fast-ooxml and go-fast-msbin compute Word's: numbers by
+// level and format, the template's other characters, bullets in a symbol
+// font, the start an override gives, deeper levels starting again, and
+// paragraphs that give their own \listtext, and empty ones, counted all
+// the same.
+func TestListNumbers(t *testing.T) {
+	src := `{\rtf1\ansi{\fonttbl{\f0 Times;}{\f1\fcharset2 Symbol;}{\f2\fcharset2 Wingdings;}}` +
+		`{\*\listtable` +
+		`{\list\listtemplateid1{\listlevel\levelnfc0\levelstartat1{\leveltext\leveltemplateid1\'02\'00.;}{\levelnumbers\'01;}}` +
+		`{\listlevel\levelnfc4\levelstartat1{\leveltext\'05\'00.\'01)x;}{\levelnumbers\'01\'03;}}` +
+		`{\listlevel\levelnfc2\levelstartat3\levelnorestart{\leveltext\'02(\'02;}}\listid10}` +
+		`{\list\listtemplateid2{\listlevel\levelnfc23{\leveltext\'01` + "\\u" + `-3913 ?;}\f1}{\listlevel\levelnfc23{\leveltext\'01\'a7;}\f2}\listid20}` +
+		`{\list\listtemplateid3{\listlevel\levelnfc1\levelstartat4{\leveltext\'04Art\'00;}}\listid30}}` +
+		`{\*\listoverridetable{\listoverride\listid10\listoverridecount0\ls1}{\listoverride\listid20\listoverridecount0\ls2}` +
+		`{\listoverride\listid30\listoverridecount1{\lfolevel\listoverridestartat\levelstartat7}\ls3}{\listoverride\listid10\listoverridecount0\ls4}}` +
+		`\pard\ls1 One\par` +
+		`\pard\ls1\ilvl1 Sub a\par` +
+		`\pard\ls1\ilvl1 Sub b\par` +
+		`\pard\ls1\ilvl2 Deep\par` +
+		`\pard\ls1{\listtext 2.\tab}Two\par` +
+		`\pard\ls1\par` +
+		`\pard\ls1\ilvl1 Sub again\par` +
+		`\pard\ls1\ilvl2 Deep again\par` +
+		`\pard\ls4 Shared four\par` +
+		`\pard\ls2 Bullet\par` +
+		`\pard\ls2\ilvl1 Square\par` +
+		`\pard\ls3 Article\par` +
+		`\pard\ls3 Article two\par` +
+		`\trowd\cellx3000\pard\intbl\ls3 In cell\cell\row}`
+	doc := extract(t, src, nil)
+	bs := blocks(doc)
+	want := []struct {
+		marker string
+		level  uint8
+		order  bool
+		text   string
+	}{
+		{"1.", 1, true, "One"},
+		{"1.a)x", 2, true, "Sub a"},
+		{"1.b)x", 2, true, "Sub b"},
+		{"(iii", 3, true, "Deep"},
+		{"2.", 1, true, "Two"},
+		{"3.a)x", 2, true, "Sub again"},
+		{"(iv", 3, true, "Deep again"},
+		{"4.", 1, true, "Shared four"},
+		{"BULLET", 1, false, "Bullet"},
+		{"SQUARE", 2, false, "Square"},
+		{"ArtVII", 1, true, "Article"},
+		{"ArtVIII", 1, true, "Article two"},
+	}
+	want[8].marker = "\u2022"
+	want[9].marker = "\u25aa"
+	if len(bs) != len(want)+1 {
+		t.Fatalf("%d blocks: %s", len(bs), dump(doc))
+	}
+	for i, w := range want {
+		b := bs[i]
+		if b.Kind != gofastcore.KindListItem || b.Marker != w.marker || b.Level != w.level || b.Ordered != w.order || b.Text != w.text {
+			t.Errorf("block %d: %s %q %d %v %q, want %q %d %v %q", i, b.Kind, b.Marker, b.Level, b.Ordered, b.Text, w.marker, w.level, w.order, w.text)
+		}
+	}
+	if got := bs[len(want)].Table.Rows[0][0]; got != "ArtIX In cell" {
+		t.Errorf("cell %q", got)
+	}
+}

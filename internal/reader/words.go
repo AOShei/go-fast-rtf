@@ -83,7 +83,15 @@ func (r *reader) word(t token.Token) {
 			return
 		}
 	case dListTable, dListOverrideTable:
-		r.listWord(g, name, v)
+		r.listWord(g, name, v, has)
+		return
+	case dLevelText:
+		switch name {
+		case "u":
+			r.unicode(v)
+		case "uc":
+			g.uc = max(v, 0)
+		}
 		return
 	case dDate:
 		if r.date != nil {
@@ -674,57 +682,6 @@ func (r *reader) applyStyle(c *chr, num int32, char bool) {
 			continue
 		}
 		c.apply(st)
-	}
-}
-
-func (r *reader) listWord(g *group, name string, v int32) {
-	switch name {
-	case "list":
-		if g.dest != dListTable {
-			return
-		}
-		l := &listDef{}
-		r.curList = l
-		g.onClose = func() {
-			if _, ok := r.lists[l.id]; l.hasID && (ok || len(r.lists) < maxDefs) {
-				r.lists[l.id] = l.levels
-			} else if l.hasID {
-				r.cutItems(atBody, "lists past %d in the list table were not read; whether their items are numbered is taken from their markers", maxDefs)
-			}
-			r.curList = nil
-		}
-	case "listlevel":
-		if l := r.curList; l != nil && len(l.levels) < 9 {
-			l.levels = append(l.levels, 0)
-			l.open = true
-		} else if l != nil {
-			l.open = false
-		}
-	case "levelnfc", "levelnfcn":
-		if l := r.curList; l != nil && l.open && len(l.levels) > 0 {
-			l.levels[len(l.levels)-1] = v
-		}
-	case "listid":
-		if g.dest == dListTable && r.curList != nil {
-			r.curList.id, r.curList.hasID = v, true
-		} else if g.dest == dListOverrideTable && r.curOverride != nil {
-			r.curOverride[0], r.curOverride[2] = v, 1
-		}
-	case "listoverride":
-		o := &[3]int32{}
-		r.curOverride = o
-		g.onClose = func() {
-			if _, ok := r.lsList[o[1]]; o[2] == 1 && o[1] > 0 && (ok || len(r.lsList) < maxDefs) {
-				r.lsList[o[1]] = o[0]
-			} else if o[2] == 1 && o[1] > 0 {
-				r.cutItems(atBody, "list overrides (\\ls) past %d were not read; whether their items are numbered is taken from their markers", maxDefs)
-			}
-			r.curOverride = nil
-		}
-	case "ls":
-		if r.curOverride != nil {
-			r.curOverride[1] = v
-		}
 	}
 }
 

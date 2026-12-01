@@ -69,6 +69,7 @@ const (
 	dWords // control words are read, text is not
 	dUserProps
 	dDocVar
+	dLevelText // \leveltext: its bytes and characters are the label's template
 )
 
 // group is the state a group saves and restores.
@@ -140,13 +141,6 @@ type font struct {
 // know a symbol font, and none is longer.
 const maxFontName = 64
 
-type listDef struct {
-	id     int32
-	hasID  bool
-	levels []int32
-	open   bool
-}
-
 type style struct {
 	num     int32
 	name    *strbuf
@@ -188,18 +182,22 @@ type reader struct {
 	// fontDropped: the font table entry being read names a font past
 	// maxDefs; it is counted when the entry's group ends.
 	fontDropped bool
-	curFont     int32             // font being defined in the font table
-	fontName    []byte            // the name of the font being defined, up to maxFontName
-	styles      map[int32]*style  // paragraph styles (and section and table styles)
-	cstyles     map[int32]*style  // character styles
-	lists       map[int32][]int32 // list id -> \levelnfc of each level
-	lsList      map[int32]int32   // \ls -> list id
-	revs        []string
-	lang        int32
+	curFont     int32            // font being defined in the font table
+	fontName    []byte           // the name of the font being defined, up to maxFontName
+	styles      map[int32]*style // paragraph styles (and section and table styles)
+	cstyles     map[int32]*style // character styles
+	// numbering holds the lists by their \listid and the overrides by
+	// their \ls; num counts the labels.
+	numbering numbering
+	num       numState
+	revs      []string
+	lang      int32
 
 	form        *formField
 	curList     *listDef
-	curOverride *[3]int32 // list id, \ls, list id set
+	curOverride *overrideDef
+	curLevel    *level // the level being defined
+	levelText   *level // the level whose \leveltext is being read
 	props       [][2]*strbuf
 	propDropped bool        // the custom property being read is past maxStoredItems
 	docvars     [][2]string // text, name
@@ -284,8 +282,7 @@ func Read(ctx context.Context, src io.Reader, cfg Config) (*gofastcore.Document,
 		fonts:     map[int32]font{},
 		styles:    map[int32]*style{},
 		cstyles:   map[int32]*style{},
-		lists:     map[int32][]int32{},
-		lsList:    map[int32]int32{},
+		numbering: numbering{abstracts: map[int]*abstractNum{}, nums: map[int]*num{}},
 		unmapped:  map[int]int{},
 		unread:    map[[2]string]int{},
 		delivered: map[string]bool{},
@@ -615,6 +612,16 @@ func (r *reader) text(data []byte) {
 			r.obj.hex(data)
 		}
 		return
+	case dLevelText:
+		if r.ucLeft > 0 {
+			n := min(int(r.ucLeft), len(data))
+			r.ucLeft -= int32(n)
+			data = data[n:]
+		}
+		for _, b := range data {
+			r.levelByte(b)
+		}
+		return
 	case dColorTbl, dListTable, dListOverrideTable, dWords, dRevTbl:
 		if g.dest == dRevTbl && g.buf != nil {
 			break
@@ -686,6 +693,13 @@ func (r *reader) hex(b byte) {
 	g := r.top()
 	switch g.dest {
 	case dPict, dObjData, dColorTbl, dFontTbl, dListTable, dListOverrideTable, dWords:
+		return
+	case dLevelText:
+		if r.ucLeft > 0 {
+			r.ucLeft--
+			return
+		}
+		r.levelByte(b)
 		return
 	}
 	if r.dropped(g) {
@@ -769,6 +783,10 @@ func (r *reader) unicode(v int32) {
 	}
 	r.flushBytes()
 	r.ucLeft = r.top().uc
+	if r.top().dest == dLevelText {
+		r.levelRune(c)
+		return
+	}
 	switch {
 	case c >= 0xD800 && c < 0xDC00:
 		if r.hiSurr != 0 {

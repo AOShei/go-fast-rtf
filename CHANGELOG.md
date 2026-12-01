@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-Pins go-fast-core v0.1.32 (after v0.1.31).
+Pins go-fast-core v0.1.33 (after v0.1.31; v0.1.32 before it on this
+branch). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
+and rule 10 bear on this library (below); a table's header rows could
+already be all its rows.
 
 - **Field types are read by core's `fieldcode`** (`Type`, `KindOf`), as
   go-fast-msbin reads them in a .doc file and go-fast-ooxml in a .docx

@@ -5,14 +5,17 @@ import (
 	"strings"
 
 	"github.com/AOShei/go-fast-core/charset"
+	"github.com/AOShei/go-fast-core/numbering"
 	"github.com/AOShei/go-fast-core/symbol"
 )
 
 // The definitions of lists: the list table (\listtable), each \list with
 // up to nine \listlevel, and the list overrides (\listoverridetable),
 // which paragraphs name by \ls and which say which list they use and what
-// they change of it (\lfolevel). They are read into the numbering of
-// numbering.go, which go-fast-ooxml and go-fast-msbin share.
+// they change of it (\lfolevel). They are read into go-fast-core's
+// numbering.Lists, which counts and writes the labels the same for
+// go-fast-ooxml, go-fast-msbin and this library. What only RTF has, the
+// raw \leveltext and the code page it is decoded in, stays here.
 
 // maxLabelLen bounds the characters of a label's template, as
 // go-fast-msbin bounds them.
@@ -22,7 +25,8 @@ const maxLabelLen = 64
 type listDef struct {
 	id    int32
 	hasID bool
-	def   abstractNum
+	def   numbering.Definition
+	raws  [numbering.MaxLevels]levelRaw
 	n     int // levels read
 }
 
@@ -31,7 +35,8 @@ type overrideDef struct {
 	listID  int32
 	hasList bool
 	ls      int32
-	inst    num
+	inst    numbering.Instance
+	raws    [numbering.MaxLevels]levelRaw
 	k       int  // the \lfolevel being read, from 1; 0 before the first
 	startAt bool // the \lfolevel being read overrides the start (\listoverridestartat)
 }
@@ -44,10 +49,12 @@ type ltUnit struct {
 	isByte bool
 }
 
-// newLevel makes l a level as the file defines it from nothing: decimal,
-// from 1.
-func newLevel(l *level) {
-	*l = level{start: 1, format: "decimal", restart: -1, set: true}
+// levelRaw is what this library keeps of a level until its template is
+// written: \leveltext as read, and the code page of the level's font (0
+// for the document's).
+type levelRaw struct {
+	raw []ltUnit
+	cp  int
 }
 
 // listWord reads a control word of the list table or the list overrides.
@@ -59,71 +66,71 @@ func (r *reader) listWord(g *group, name string, v int32, has bool) {
 			return
 		}
 		l := &listDef{}
-		r.curList, r.curLevel = l, nil
+		r.curList, r.curLevel, r.curRaw = l, nil, nil
 		r.groupClose(g, func() {
 			if r.curList == l {
-				r.curList, r.curLevel = nil, nil
+				r.curList, r.curLevel, r.curRaw = nil, nil, nil
 			}
 			if !l.hasID {
 				return
 			}
-			if _, ok := r.numbering.abstracts[int(l.id)]; ok || len(r.numbering.abstracts) < maxDefs {
-				for i := range l.def.levels {
-					r.template(&l.def.levels[i])
+			if _, ok := r.lists.Definitions[int(l.id)]; ok || len(r.lists.Definitions) < maxDefs {
+				for i := range l.def.Levels {
+					r.template(&l.def.Levels[i], &l.raws[i])
 				}
-				r.numbering.abstracts[int(l.id)] = &l.def
+				r.lists.Definitions[int(l.id)] = &l.def
 			} else {
 				r.cutItems(atBody, "lists past %d in the list table were not read; whether their items are numbered is taken from their markers", maxDefs)
 			}
 		})
 	case "listlevel":
-		r.curLevel = nil
+		r.curLevel, r.curRaw = nil, nil
 		switch o := r.curOverride; {
-		case g.dest == dListTable && r.curList != nil && r.curList.n < maxLevels:
+		case g.dest == dListTable && r.curList != nil && r.curList.n < numbering.MaxLevels:
 			l := r.curList
-			r.curLevel = &l.def.levels[l.n]
+			r.curLevel, r.curRaw = &l.def.Levels[l.n], &l.raws[l.n]
 			l.n++
-		case g.dest == dListOverrideTable && o != nil && o.k > 0 && o.k <= maxLevels:
-			lv := &level{}
-			o.inst.override[o.k-1].level = lv
-			r.curLevel = lv
+		case g.dest == dListOverrideTable && o != nil && o.k > 0 && o.k <= numbering.MaxLevels:
+			lv := &numbering.Level{}
+			o.inst.Override[o.k-1].Level = lv
+			r.curLevel, r.curRaw = lv, &o.raws[o.k-1]
 		}
 		if r.curLevel != nil {
-			newLevel(r.curLevel)
+			*r.curLevel, *r.curRaw = numbering.NewLevel(), levelRaw{}
 		}
 	case "levelnfc", "levelnfcn":
 		if lv := r.curLevel; lv != nil {
-			lv.format = nfcFormat(v)
+			lv.Format = nfcFormat(v)
 		}
 	case "levelstartat":
 		if lv := r.curLevel; lv != nil {
-			lv.start = int(v)
+			lv.Start = int(v)
 		}
-		if o := r.curOverride; o != nil && o.startAt && o.k > 0 && o.k <= maxLevels {
-			ov := &o.inst.override[o.k-1]
-			ov.start, ov.hasStart = int(v), true
+		if o := r.curOverride; o != nil && o.startAt && o.k > 0 && o.k <= numbering.MaxLevels {
+			ov := &o.inst.Override[o.k-1]
+			ov.Start, ov.HasStart = int(v), true
 		}
 	case "levelnorestart":
 		if lv := r.curLevel; lv != nil && on {
-			lv.restart = 0
+			lv.Restart = 0
 		}
 	case "levellegal":
 		if lv := r.curLevel; lv != nil {
-			lv.legal = on
+			lv.Legal = on
 		}
 	case "f":
 		// The font of the label decides what a bullet is.
 		if lv := r.curLevel; lv != nil {
 			f := r.fonts[v]
-			lv.font, lv.cp = symbolName(f.sym), f.cp
+			lv.Font, r.curRaw.cp = symbolName(f.sym), f.cp
 		}
 	case "leveltext":
-		if lv := r.curLevel; lv != nil {
+		if raw := r.curRaw; raw != nil {
 			g.dest = dLevelText
-			lv.raw = lv.raw[:0]
-			r.levelText = lv
+			raw.raw = raw.raw[:0]
+			r.levelText = raw
 			r.groupClose(g, func() {
-				if r.levelText == lv {
+				if r.levelText == raw {
 					r.levelText = nil
 				}
 			})
@@ -139,22 +146,22 @@ func (r *reader) listWord(g *group, name string, v int32, has bool) {
 			return
 		}
 		o := &overrideDef{}
-		r.curOverride, r.curLevel = o, nil
+		r.curOverride, r.curLevel, r.curRaw = o, nil, nil
 		r.groupClose(g, func() {
 			if r.curOverride == o {
-				r.curOverride, r.curLevel = nil, nil
+				r.curOverride, r.curLevel, r.curRaw = nil, nil, nil
 			}
 			if !o.hasList || o.ls <= 0 {
 				return
 			}
-			if _, ok := r.numbering.nums[int(o.ls)]; ok || len(r.numbering.nums) < maxDefs {
-				o.inst.abstract = int(o.listID)
-				for i := range o.inst.override {
-					if lv := o.inst.override[i].level; lv != nil {
-						r.template(lv)
+			if _, ok := r.lists.Instances[int(o.ls)]; ok || len(r.lists.Instances) < maxDefs {
+				o.inst.Definition = int(o.listID)
+				for i := range o.inst.Override {
+					if lv := o.inst.Override[i].Level; lv != nil {
+						r.template(lv, &o.raws[i])
 					}
 				}
-				r.numbering.nums[int(o.ls)] = &o.inst
+				r.lists.Instances[int(o.ls)] = &o.inst
 			} else {
 				r.cutItems(atBody, "list overrides (\\ls) past %d were not read; whether their items are numbered is taken from their markers", maxDefs)
 			}
@@ -167,7 +174,7 @@ func (r *reader) listWord(g *group, name string, v int32, has bool) {
 		if o := r.curOverride; o != nil {
 			o.k++
 			o.startAt = false
-			r.curLevel = nil
+			r.curLevel, r.curRaw = nil, nil
 		}
 	case "listoverridestartat":
 		if o := r.curOverride; o != nil {
@@ -191,20 +198,20 @@ func (r *reader) groupClose(g *group, f func()) {
 // Bytes are decoded in the code page of the level's font, or of the
 // document; in a symbol font they are the font's codes, which
 // label.Bullet translates.
-func (r *reader) template(lv *level) {
-	if !lv.set || len(lv.raw) == 0 {
+func (r *reader) template(lv *numbering.Level, lr *levelRaw) {
+	if !lv.Set || len(lr.raw) == 0 {
 		return
 	}
-	units := lv.raw
-	lv.raw = nil
+	units := lr.raw
+	lr.raw = nil
 	rest := units[1:]
 	if n := int(units[0].r); n >= 0 && n <= len(rest) {
 		rest = rest[:n]
 	} else if k := len(rest); k > 0 && rest[k-1].r == ';' {
 		rest = rest[:k-1]
 	}
-	bullet := lv.format == "bullet"
-	cp := lv.cp
+	bullet := lv.Format == "bullet"
+	cp := lr.cp
 	if cp == 0 {
 		cp = r.ansicpg
 	}
@@ -214,7 +221,7 @@ func (r *reader) template(lv *level) {
 		if len(pend) == 0 {
 			return
 		}
-		if lv.font != "" {
+		if lv.Font != "" {
 			for _, b := range pend {
 				sb.WriteRune(rune(b))
 			}
@@ -241,20 +248,20 @@ func (r *reader) template(lv *level) {
 		}
 	}
 	flush()
-	lv.text = sb.String()
+	lv.Text = sb.String()
 }
 
 // levelByte adds a byte of \leveltext.
 func (r *reader) levelByte(b byte) {
-	if lv := r.levelText; lv != nil && len(lv.raw) <= maxLabelLen {
-		lv.raw = append(lv.raw, ltUnit{r: rune(b), isByte: true})
+	if lr := r.levelText; lr != nil && len(lr.raw) <= maxLabelLen {
+		lr.raw = append(lr.raw, ltUnit{r: rune(b), isByte: true})
 	}
 }
 
 // levelRune adds a character of \leveltext given by \uN.
 func (r *reader) levelRune(c rune) {
-	if lv := r.levelText; lv != nil && len(lv.raw) <= maxLabelLen {
-		lv.raw = append(lv.raw, ltUnit{r: c})
+	if lr := r.levelText; lr != nil && len(lr.raw) <= maxLabelLen {
+		lr.raw = append(lr.raw, ltUnit{r: c})
 	}
 }
 
@@ -315,9 +322,9 @@ func symbolName(f symbol.Font) string {
 // \ilvl) and returns its label, as Word numbers it; ok is false where the
 // list or the level is not defined.
 func (r *reader) listLabel(p para) (marker string, ok bool) {
-	if p.ls <= 0 || p.ilvl < 0 || p.ilvl >= maxLevels {
+	if p.ls <= 0 || p.ilvl < 0 || p.ilvl >= numbering.MaxLevels {
 		return "", false
 	}
-	marker, _, ok = r.num.next(&r.numbering, int(p.ls), int(p.ilvl))
+	marker, _, ok = r.num.Next(r.lists, int(p.ls), int(p.ilvl))
 	return marker, ok
 }

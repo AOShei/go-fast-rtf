@@ -466,6 +466,37 @@ func (r *reader) word(t token.Token) {
 	}
 }
 
+// apply gives c what style st sets.
+func (c *chr) apply(st *style) {
+	if st.has == 0 && st.vert == vertUnset {
+		return
+	}
+	is := func(prop uint8) bool { return st.on&prop != 0 }
+	if st.has&propHidden != 0 {
+		c.hidden = is(propHidden)
+	}
+	if st.has&propBold != 0 {
+		c.bold = is(propBold)
+	}
+	if st.has&propItalic != 0 {
+		c.italic = is(propItalic)
+	}
+	if st.has&propUnderline != 0 {
+		c.ul = is(propUnderline)
+	}
+	if st.has&propStrike != 0 {
+		c.strike = is(propStrike)
+	}
+	switch st.vert {
+	case vertBaseline:
+		c.sup, c.sub = false, false
+	case vertSuper:
+		c.sup, c.sub = true, false
+	case vertSub:
+		c.sup, c.sub = false, true
+	}
+}
+
 // maxChoices bounds the choices of one drop-down form field.
 const maxChoices = 1024
 
@@ -562,14 +593,60 @@ func (r *reader) styleWord(g *group, name string, v int32, has bool) bool {
 	case "sbasedon":
 		st.basedOn = v
 	case "v":
-		st.setsHidden, st.hidden = true, on
+		st.set(propHidden, on)
+	case "b":
+		st.set(propBold, on)
+	case "i":
+		st.set(propItalic, on)
+	case "ul", "uld", "uldash", "uldashd", "uldashdd", "uldb", "ulhwave", "ulldash", "ulth", "ulthd", "ulthdash", "ulthdashd", "ulthdashdd", "ulthldash", "ululdbwave", "ulw", "ulwave":
+		st.set(propUnderline, on)
+	case "ulnone":
+		st.set(propUnderline, false)
+	case "strike", "striked":
+		st.set(propStrike, on)
+	case "super":
+		st.vert = vertSuper
+	case "sub":
+		st.vert = vertSub
+	case "nosupersub":
+		st.vert = vertBaseline
 	}
 	return true
 }
 
-// applyStyle gives c the hidden-text property (\v) that style num sets, or
-// that a style it is based on sets, the base first. A paragraph style
-// (\sN) and a character style (\csN) are in two tables.
+// The character properties a style may set.
+const (
+	propHidden uint8 = 1 << iota
+	propBold
+	propItalic
+	propUnderline
+	propStrike
+)
+
+// What a style sets of the vertical position of text.
+const (
+	vertUnset int8 = iota
+	vertBaseline
+	vertSuper
+	vertSub
+)
+
+// set records that the style sets prop, and to what.
+func (st *style) set(prop uint8, on bool) {
+	st.has |= prop
+	if on {
+		st.on |= prop
+	} else {
+		st.on &^= prop
+	}
+}
+
+// applyStyle gives c the character formatting that style num sets, or
+// that a style it is based on sets, the base first: hidden text (\v), and
+// bold, italic, underline, strikethrough and the vertical position, which
+// are given as spans as if set on the run, as go-fast-msbin gives a Word
+// style's. A paragraph style (\sN) and a character style (\csN) are in
+// two tables.
 func (r *reader) applyStyle(c *chr, num int32, char bool) {
 	table := r.styles
 	if char {
@@ -594,9 +671,7 @@ func (r *reader) applyStyle(c *chr, num int32, char bool) {
 		if st == nil {
 			continue
 		}
-		if st.setsHidden {
-			c.hidden = st.hidden
-		}
+		c.apply(st)
 	}
 }
 

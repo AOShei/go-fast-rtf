@@ -4,6 +4,16 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Bold, italic, underline, strikethrough and the vertical position a
+  style sets are spans** (audit R9): a paragraph style (`\s`) or a
+  character style (`\cs`), followed through `\sbasedon`, as its `\v`
+  was already read, and as go-fast-msbin gives a Word style's
+  formatting. What is written after the style wins; `\plain` ends it.
+  Word repeats a style's formatting on the run in the RTF it writes, so
+  few files change: with spans, 1 dev and 24 bench files gain 577 spans;
+  no held-out file changes. go-fast-ooxml gives the formatting of the
+  run and its character style only, not the paragraph style's: the two
+  Word libraries differ there.
 - **Paragraph styles declare kinds through core's `KindOfStyle`**
   (audit R5), the table go-fast-ooxml, go-fast-msbin and go-fast-odf
   use: Title is a heading of level 1 with `Attrs["style"]` `title`,

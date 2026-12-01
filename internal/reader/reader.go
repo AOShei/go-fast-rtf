@@ -149,9 +149,11 @@ type style struct {
 	level  int
 	char   bool // a character, section or table style, not a paragraph style
 	cs     bool // a character style
-	// hidden is the style's \v, if it sets it (setsHidden).
-	setsHidden bool
-	hidden     bool
+	// The character formatting the style sets: has says which of the
+	// properties (propHidden, propBold, ...) it sets, on to what; vert is
+	// its \super, \sub or \nosupersub (vertUnset where it sets none).
+	has, on uint8
+	vert    int8
 }
 
 type reader struct {

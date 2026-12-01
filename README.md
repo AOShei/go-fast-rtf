@@ -54,6 +54,7 @@ never shows, a second part of kind `stored` follows it (see below);
 | RTF | Block |
 |---|---|
 | `\par` | ends a `paragraph`; `\line` is `\n`, `\tab` a tab, both kept in the text |
+| `\b`, `\i`, `\ul` (and its kinds), `\strike`, `\super`, `\sub`, on the run or set by a paragraph style (`\sN`) or a character style (`\csN`), followed through `\sbasedon` | with `Options.Spans`, spans with `Style`. A style's formatting applies where `\s` or `\cs` stands, what is written after it wins, and `\plain` ends it, as for hidden text (below). go-fast-msbin gives a Word style's formatting so; go-fast-ooxml gives that of the run and its character style only |
 | `\outlinelevelN`, a paragraph style named `heading N` or with an outline level (followed through `\sbasedon`) | `heading`, level N+1 for `\outlinelevelN`; levels 7 to 10 are clamped to 6 with `Attrs["level"]` and `structure.heading_level_clamped`. A style's own `\outlinelevel` says more than its name |
 | a paragraph style whose name declares a kind (go-fast-core's `KindOfStyle`, the table go-fast-ooxml, go-fast-msbin and go-fast-odf use), its own or that of the style it is based on (`\sbasedon`); the name is what comes before a comma (Word writes aliases after it) | `Title`: `heading` level 1 with `Attrs["style"]` `title`; `Subtitle`: level 2, `subtitle` (both before an outline level, as for .docx and .doc); `Quote`, `Intense Quote`, `Quotations`, `Block Text`: `quote`; `Preformatted Text`, `HTML Preformatted`, `Plain Text`, `Source Code`, `Code`, `Macro Text`: `code`, after a heading's outline level or a list's marker, consecutive paragraphs of code (with no display reason) joined into one block, a line each; `Horizontal Line`: an empty paragraph is a `thematic_break` (`Origin` `native`). Code in the body is kept as written, its indentation and ligatures included, as go-fast-ooxml keeps it; in a table cell, a header or a note it is text like any other |
 | `\listtext`, `\pntext` | the `Marker` of a `list_item` (or of a numbered heading); level from `\ilvl`, or `\pnlvlN`; `Ordered` from the list table's `\levelnfc` for `\ls`, from `\pn` settings, or from the marker |
@@ -242,8 +243,6 @@ Table nesting deeper than 64 is taken as 64.
 - Equations (`\mmath`), the default text and help text of form fields,
   drawing objects other than text boxes and pictures, `\pmmetafile` data.
 - WordArt: its text, the shape property `gtextUNICODE`, is not read.
-- Bold, italic and other inline styles set only by a style are not given as
-  spans (a style's `\v` is read; see above).
 
 ## The command
 

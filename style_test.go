@@ -93,3 +93,52 @@ func TestStyleKindsInFurniture(t *testing.T) {
 		t.Errorf("%v %q", kinds, texts)
 	}
 }
+
+// TestStyleFormatting checks that bold, italic, underline, strikethrough
+// and the vertical position that a paragraph or character style sets,
+// itself or through \sbasedon, are spans, as a style's \v is hidden
+// text; a property written after the style wins, and \plain ends it.
+func TestStyleFormatting(t *testing.T) {
+	src := `{\rtf1\ansi{\stylesheet{\s0 Normal;}{\s1\b\i\sbasedon0 Emphatic;}{\s2\sbasedon1\i0 Bold only;}` +
+		`{\*\cs10\ul Underlined;}{\*\cs11\strike\super\sbasedon10 Struck;}}` +
+		`\pard\plain\s1 Both\par` +
+		`\pard\plain\s2 Bold\par` +
+		`\pard\plain\s0 A {\cs10 line} and {\cs11 struck} and {\cs10\ul0 plain}.\par` +
+		`\pard\plain\s1\b0 Italic{\plain  none}\par}`
+	doc := extract(t, src, &gofastcore.Options{Spans: true})
+	bs := blocks(doc)
+	if len(bs) != 4 {
+		t.Fatalf("%s", dump(doc))
+	}
+	type span struct {
+		text  string
+		style gofastcore.Style
+	}
+	got := func(b gofastcore.Block) []span {
+		var out []span
+		for _, s := range b.Spans {
+			out = append(out, span{b.Text[s.Start:s.End], s.Style})
+		}
+		return out
+	}
+	for i, want := range [][]span{
+		{{"Both", gofastcore.StyleBold | gofastcore.StyleItalic}},
+		{{"Bold", gofastcore.StyleBold}},
+		{{"line", gofastcore.StyleUnderline}, {"struck", gofastcore.StyleUnderline | gofastcore.StyleStrike | gofastcore.StyleSuper}},
+		{{"Italic", gofastcore.StyleItalic}},
+	} {
+		g := got(bs[i])
+		if len(g) != len(want) {
+			t.Errorf("block %d %q: spans %+v, want %+v", i, bs[i].Text, g, want)
+			continue
+		}
+		for j := range want {
+			if g[j] != want[j] {
+				t.Errorf("block %d: span %+v, want %+v", i, g[j], want[j])
+			}
+		}
+	}
+	if err := doc.Validate(); err != nil {
+		t.Error(err)
+	}
+}

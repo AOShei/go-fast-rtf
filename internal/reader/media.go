@@ -28,6 +28,10 @@ type shape struct {
 	wordArt    string
 	wordArtBuf *strbuf
 	textBox    bool
+	// linked says its picture is linked to a file outside (pibFlags, of
+	// the shape or of its picture); href is its hyperlink (pihlShape).
+	linked bool
+	href   string
 }
 
 // boxed is a block of a shape's text box and the flow it goes to.
@@ -39,6 +43,29 @@ type boxed struct {
 type spState struct {
 	prev        *spState
 	name, value *strbuf
+	// hl is the hyperlink a value holds ({\*\hl ...}, of pihlShape).
+	hl *hlink
+}
+
+// hlink is a hyperlink of a shape's property: its target (\hlsrc) and the
+// place in it (\hlloc).
+type hlink struct {
+	src, loc *strbuf
+}
+
+// href is where the hyperlink leads, as go-fast-msbin writes a shape's
+// pihlShape: the target, with "#place" for a place in it, or only
+// "#place" for a place in the document.
+func (h *hlink) href() string {
+	if h == nil {
+		return ""
+	}
+	src := cleanText(h.src.String())
+	loc := strings.TrimPrefix(cleanText(h.loc.String()), "#")
+	if loc != "" {
+		src += "#" + loc
+	}
+	return clean.Address(src)
 }
 
 func (r *reader) openShape(g *group) {
@@ -56,10 +83,21 @@ func (r *reader) openShape(g *group) {
 		// (core's rule for authors 10), as the shape's content reads.
 		out := make([]boxed, 0, len(s.images)+len(s.boxed))
 		altUsed := false
+		if s.linked {
+			r.external++
+			r.linkedInFields(true)
+		}
 		for _, b := range s.images {
 			if b.Kind == gofastcore.KindImage && b.Text == "" && s.alt != "" {
 				b.Text = s.alt
 				altUsed = true
+			}
+			if b.Image != nil && b.Image.Href == "" && s.href != "" {
+				// A shape with a hyperlink of its own: its picture is a
+				// link, as go-fast-msbin gives it.
+				img := *b.Image
+				img.Href = s.href
+				b.Image = &img
 			}
 			r.holdBlock(&b)
 			out = append(out, boxed{parent: top.flow, b: b})
@@ -147,14 +185,35 @@ func (r *reader) openSp(g *group) {
 	g.dest, g.buf = dWords, nil
 	g.onClose = func() {
 		r.sp = sp.prev
-		r.shapeProp(strings.TrimSpace(sp.name.String()), cleanText(sp.value.String()), sp.value)
+		r.shapeProp(strings.TrimSpace(sp.name.String()), cleanText(sp.value.String()), sp.value, sp.hl)
 	}
 }
 
 // shapeProp reads one property of a shape or picture; buf is where its
 // value was read.
-func (r *reader) shapeProp(name, value string, buf *strbuf) {
+func (r *reader) shapeProp(name, value string, buf *strbuf, hl *hlink) {
 	switch {
+	case name == "pibFlags":
+		// msoblipflagLinkToFile: the picture is taken from the file or
+		// address pibName names, outside the document, as go-fast-msbin
+		// reads it (officeart's Linked). It is counted, and nothing is
+		// fetched.
+		n, err := strconv.ParseInt(value, 10, 64)
+		linked := err == nil && n&blipLinkToFile != 0
+		if r.pict != nil {
+			r.pict.linked = r.pict.linked || linked
+		} else if r.shape != nil {
+			r.shape.linked = r.shape.linked || linked
+		}
+	case name == "pihlShape":
+		// The shape's own hyperlink: its picture is a link (Image.Href).
+		if href := hl.href(); href != "" {
+			if r.pict != nil {
+				r.pict.href = href
+			} else if r.shape != nil {
+				r.shape.href = href
+			}
+		}
 	case name == "wzDescription" && value == "":
 		if r.pict != nil || r.shape != nil {
 			// Not kept, being white space where it was cut.
@@ -192,6 +251,10 @@ func (r *reader) shapeProp(name, value string, buf *strbuf) {
 	}
 }
 
+// blipLinkToFile is msoblipflagLinkToFile, of pibFlags ([MS-ODRAW]
+// 2.4.8).
+const blipLinkToFile = 0x8
+
 // Pictures.
 
 type pict struct {
@@ -212,6 +275,10 @@ type pict struct {
 	// its \picprop).
 	wordArt    string
 	wordArtBuf *strbuf
+	// linked says it is linked to a file outside (pibFlags in its
+	// \picprop); href is its hyperlink (pihlShape).
+	linked bool
+	href   string
 }
 
 // sniffBytes is how much of a picture is kept, when its data is not
@@ -321,6 +388,14 @@ var pictMIME = map[string]string{
 }
 
 func (r *reader) endPict(p *pict) {
+	if p.linked {
+		if r.shape != nil && !r.inShapeBox() {
+			r.shape.linked = true // the shape's picture: counted with it, once
+		} else {
+			r.external++
+			r.linkedInFields(true)
+		}
+	}
 	if p.hrule {
 		b := gofastcore.Block{Kind: gofastcore.KindThematicBreak}
 		if r.shape != nil && !r.inShapeBox() {
@@ -349,6 +424,9 @@ func (r *reader) endPict(p *pict) {
 	r.pictN++
 	// A picture in a HYPERLINK field's result is itself a link.
 	img := &gofastcore.Image{ID: "pict-" + strconv.Itoa(r.pictN), MIME: pictMIME[p.format], Href: r.linkHref()}
+	if img.Href == "" {
+		img.Href = p.href // its own hyperlink (pihlShape in \picprop)
+	}
 	switch p.format {
 	case "png":
 		img.Width, img.Height = pngSize(p.data)
@@ -521,7 +599,7 @@ func (r *reader) endObject(o *object) {
 	case "objlink", "objautlink":
 		r.external++
 		// The fields whose results show it are one place with it.
-		r.linkedInFields()
+		r.linkedInFields(false)
 	case "objocx":
 		r.activeX++
 	}
@@ -562,7 +640,7 @@ func (r *reader) endObject(o *object) {
 		// An embedded object that is a link to a file outside, by its
 		// own flag: counted, and listed without being read.
 		r.external++
-		r.linkedInFields()
+		r.linkedInFields(false)
 		nameCut()
 		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, mime, nil, 0))
 		return
@@ -579,11 +657,17 @@ func (r *reader) endObject(o *object) {
 }
 
 // linkedInFields marks the fields whose results are being read as showing
-// a linked object or picture: such a field is one place with what it
-// shows (core's README, input.external_reference).
-func (r *reader) linkedInFields() {
+// a linked object, or with picture a picture linked to a file: such a
+// field is one place with what it shows (core's README,
+// input.external_reference).
+func (r *reader) linkedInFields(picture bool) {
 	for _, f := range r.fields {
-		if f.inResult {
+		if !f.inResult {
+			continue
+		}
+		if picture {
+			f.pictured = true
+		} else {
 			f.linked = true
 		}
 	}

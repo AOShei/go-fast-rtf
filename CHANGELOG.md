@@ -4,6 +4,18 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Linked pictures are counted, and a shape's hyperlink is its
+  picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same
+  properties (officeart's `Linked`, `pihlShape`): a picture whose
+  `pibFlags` has `msoblipflagLinkToFile`, of a shape or of a picture's
+  `\picprop`, is one place in `input.external_reference` (once for a
+  shape and its picture, and once with the `INCLUDEPICTURE` field that
+  shows it, as msbin counts them); `pihlShape`'s `\hlsrc` and `\hlloc`
+  give the picture's `Image.Href` where no `HYPERLINK` field does. A
+  `HYPERLINK` field's `\l "#"`, which Word writes for no place, no
+  longer adds "#" to the address ("...4009743/##"). Corpus: 2 bench
+  files change: one more outside reference in one (a picture linked to
+  a `cid:` address), and an address without "##" in the other.
 - **WordArt's text is read** (audit R1): the shape property
   `gtextUNICODE`, of a shape or of an inline picture's `\picprop`, gives
   a paragraph for each of its lines where a text box's text would be,

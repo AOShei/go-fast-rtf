@@ -204,6 +204,7 @@ type field struct {
 	inInstr  bool // the field is inside another field's instruction
 	inResult bool // its result (\fldrslt) is being read
 	linked   bool // its result holds a linked object (\objlink, \objautlink)
+	pictured bool // its result holds a picture linked to a file (pibFlags)
 	parent   *field
 }
 
@@ -255,7 +256,7 @@ func (r *reader) openField(g *group) {
 		// in another's instruction too, as go-fast-msbin and
 		// go-fast-ooxml count it. The parent's type is its own first
 		// word, so the nested field written into it is not counted again.
-		r.fieldWarnings(code, f.linked)
+		r.fieldWarnings(code, f.linked, f.pictured)
 		if f.inInstr && f.parent != nil {
 			for _, c := range "{ " + code + " }" {
 				f.parent.instr.addRune(c)
@@ -313,14 +314,15 @@ func (r *reader) openEntry(g *group, name string) {
 // fieldWarnings counts a field that refers outside the file or asks
 // another program for data, by its type as core's fieldcode reads it, the
 // same in .doc, .docx and .rtf. A LINK field whose result is a linked
-// object (linked) is one place with that object, which is counted
-// (core's README, input.external_reference), as go-fast-msbin and
-// go-fast-ooxml count it.
-func (r *reader) fieldWarnings(code string, linked bool) {
+// object (linked), or an INCLUDEPICTURE field whose result is a picture
+// linked to a file (pictured), is one place with what it shows, which is
+// counted (core's README, input.external_reference), as go-fast-msbin and
+// go-fast-ooxml count them.
+func (r *reader) fieldWarnings(code string, linked, pictured bool) {
 	typ := fieldcode.Type(code)
 	switch fieldcode.KindOf(typ) {
 	case fieldcode.External:
-		if typ == "LINK" && linked {
+		if typ == "LINK" && linked || typ == "INCLUDEPICTURE" && pictured {
 			return
 		}
 		r.external++
@@ -385,7 +387,8 @@ func fieldHref(code string) string {
 			url = w
 		}
 	}
-	if anchor != "" {
+	// Word writes \l "#" for no place at all.
+	if anchor = strings.TrimPrefix(anchor, "#"); anchor != "" {
 		url += "#" + anchor
 	}
 	return cleanText(url)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/charset"
+	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-rtf/internal/token"
 )
 
@@ -22,6 +23,7 @@ var knownStar = map[string]bool{
 	"footnote": true, "header": true, "footer": true,
 	"formfield": true, "ffname": true, "ffl": true,
 	"do": true, // a drawing object: its \dptxbxtext is read
+	"hl": true, // a hyperlink of a shape's property (pihlShape)
 }
 
 // unreadStar names the skipped destinations that hold content a reader
@@ -424,6 +426,23 @@ func (r *reader) word(t token.Token) {
 		g.onClose = f.end
 	case "sp":
 		r.openSp(g)
+	case "hl":
+		if r.sp == nil {
+			r.skipGroup()
+			break
+		}
+		r.sp.hl = &hlink{src: newBuf(clean.MaxAddress), loc: newBuf(clean.MaxAddress)}
+		g.dest, g.buf = dWords, nil
+	case "hlsrc", "hlloc", "hlfr":
+		g.buf, g.dest = newBuf(0), dBody
+		if sp := r.sp; sp != nil && sp.hl != nil {
+			switch name {
+			case "hlsrc":
+				g.buf = sp.hl.src
+			case "hlloc":
+				g.buf = sp.hl.loc
+			}
+		}
 	case "sn", "sv":
 		if r.sp != nil {
 			g.buf = r.sp.name

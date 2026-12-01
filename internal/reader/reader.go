@@ -781,7 +781,7 @@ func (r *reader) finish() {
 		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, fmt.Sprintf("%d, not counting hyperlinks; nothing was fetched", r.external))
 	}
 	if r.active > 0 {
-		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputActiveContent, fmt.Sprintf("%d fields or controls that run commands or programs; nothing was run", r.active))
+		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, fmt.Sprintf("%d fields or controls that run commands or programs; nothing was run", r.active))
 	}
 	part.Finish()
 	r.doc.Parts = append(r.doc.Parts, *part)

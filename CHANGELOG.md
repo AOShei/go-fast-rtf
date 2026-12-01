@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`input.active_content` is info**, not warning, as in every other
+  go-fast library (go-fast-msbin raises it at info for the same `DDE`
+  fields of a .doc file): the field's result is read, and nothing is
+  missing from the output.
+
 ## v0.4.3
 
 Pins go-fast-core v0.1.31 (after v0.1.28).

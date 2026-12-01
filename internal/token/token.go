@@ -38,7 +38,7 @@ const (
 // Token is one token. Data is valid until the next call of Next.
 type Token struct {
 	Kind     Kind
-	Name     string // Word: the name
+	Name     string // Word: the name; "" for a word no reader of this module looks for
 	Param    int32  // Word: the parameter, clamped to the range of int32
 	HasParam bool   // Word: a parameter was given
 	Sym      byte   // Symbol: the character; Hex: the byte
@@ -508,30 +508,80 @@ func (l *Lexer) bin(t Token) Token {
 	return out
 }
 
-// words interns the control words met most often, so that reading them
-// does not allocate.
+// words interns the names of the control words that the readers of this
+// module (internal/reader and internal/htmlrtf) look for: every string
+// those packages hold that could be one, which TestNamesKnown checks. A
+// word with another name is one no reader reads, and its name is not
+// given: it would be allocated for nothing.
 var words = func() map[string]string {
 	m := map[string]string{}
 	for _, w := range []string{
-		"par", "pard", "plain", "f", "fs", "b", "i", "ul", "ulnone", "cf", "cb", "u", "uc",
-		"tab", "line", "cell", "row", "intbl", "cellx", "trowd", "s", "lang", "langfe",
-		"loch", "hich", "dbch", "af", "rtlch", "ltrch", "fcs", "insrsid", "charrsid",
-		"pararsid", "rsid", "sectrsid", "highlight", "v", "strike", "super", "sub",
-		"nosupersub", "ls", "ilvl", "outlinelevel", "itap", "bin", "field", "fldinst",
-		"fldrslt", "pict", "listtext", "pntext", "sp", "sn", "sv", "shp", "shpinst",
-		"chcbpat", "cbpat", "kerning", "expnd", "expndtw", "sa", "sb", "li", "ri", "fi",
-		"ql", "qr", "qc", "qj", "sl", "slmult", "widctlpar", "nowidctlpar", "wrapdefault",
-		"aspalpha", "aspnum", "faauto", "adjustright", "rin", "lin", "itap", "noproof",
-		"cgrid", "alang", "hyphpar", "webhidden", "deleted", "revised",
+		"ALPHA", "HYPERLINK", "IHDR", "INCLUDEPICTURE", "LINK", "Package",
+		"ROMAN", "Symbol", "TC", "Webdings", "Wingdings", "XE", "aftncn",
+		"aftnnalc", "aftnnar", "aftnnauc", "aftnnrlc", "aftnnruc", "aftnsep",
+		"aftnsepc", "alc", "alpha", "annotation", "ansi", "ansicpg", "arabic",
+		"atnauthor", "atndate", "atnid", "auc", "author", "b", "background",
+		"bin", "bkmkstart", "bullet", "buptim", "bytes", "c", "cardinalText",
+		"category", "cd", "cell", "cellx", "chftn", "chicago", "clmgf", "clmrg",
+		"clvmgf", "clvmrg", "cm", "colorschememapping", "colortbl", "column",
+		"comment", "company", "context", "cpg", "creatim", "cs", "d",
+		"datastore", "ddb", "decimal", "decimalEnclosedCircle", "decimalZero",
+		"deff", "deflang", "deleted", "dib", "dibitmap", "do", "doccomm", "docm",
+		"docvar", "docx", "dotm", "dotx", "dptxbxtext", "ds", "dy", "eight",
+		"eighteen", "eighteenth", "eighth", "eightieth", "eighty", "eleven",
+		"eleventh", "emdash", "emf", "emfblip", "emspace", "endash", "enspace",
+		"equation", "equations", "errors", "f", "fHidden", "fHorizRule",
+		"facingp", "fcharset", "ffl", "ffname", "field", "fifteen", "fifteenth",
+		"fifth", "fiftieth", "fifty", "filetbl", "first", "five", "fldinst",
+		"fldrslt", "fmt", "fonttbl", "footer", "footerf", "footerl", "footerr",
+		"footnote", "formfield", "fortieth", "forty", "four", "fourteen",
+		"fourteenth", "fourth", "fromhtml", "ftnalt", "ftncn", "ftnnalc",
+		"ftnnar", "ftnnauc", "ftnnrlc", "ftnnruc", "ftnsep", "ftnsepc", "gbk",
+		"generator", "gtextUNICODE", "header", "headerf", "headerl", "headerr",
+		"hl", "hlfr", "hlinkbase", "hlloc", "hlsrc", "hr", "htmlrtf", "htmltag",
+		"i", "ilvl", "info", "intbl", "io", "itap", "iv", "ix", "jpeg",
+		"jpegblip", "keywords", "l", "latentstyles", "lbr", "ldblquote",
+		"levellegal", "levelnfc", "levelnfcn", "levelnorestart", "levelstartat",
+		"leveltext", "lfolevel", "line", "list", "listid", "listlevel",
+		"listoverride", "listoverridestartat", "listoverridetable", "listtable",
+		"listtext", "lowerLetter", "lowerRoman", "lquote", "ls", "ltrmark", "m",
+		"mac", "macintosh", "macpict", "manager", "min", "mmath", "mo", "moMath",
+		"moMathPara", "nd", "nestcell", "nestrow", "nesttableprops", "nine",
+		"nineteen", "nineteenth", "ninetieth", "ninety", "ninth", "none",
+		"nonesttables", "nonshppict", "nosupersub", "objautlink", "objclass",
+		"objdata", "object", "objemb", "objhtml", "objicemb", "objlink",
+		"objname", "objocx", "objpub", "objsub", "one", "operator", "ordinal",
+		"ordinalText", "outlinelevel", "page", "par", "pard", "pc", "pca", "pdf",
+		"pgdsctbl", "pibFlags", "pich", "picprop", "pict", "picw", "pihlShape",
+		"plain", "pmmetafile", "pn", "pncard", "pndec", "png", "pngblip",
+		"pnlcltr", "pnlcrm", "pnlvl", "pnlvlblt", "pnlvlbody", "pnord", "pnordt",
+		"pntext", "pnucltr", "pnucrm", "pptm", "pptx", "printed", "printim",
+		"propname", "qmspace", "rd", "rdblquote", "result", "revauthdel",
+		"revdttmdel", "revised", "revtbl", "revtim", "rlc", "roman", "row",
+		"rquote", "rsidtbl", "rtf", "rtlmark", "ruc", "s", "sbasedon", "sec",
+		"second", "sect", "sectd", "seven", "seventeen", "seventeenth",
+		"seventh", "seventieth", "seventy", "shp", "shpgrp", "shpinst",
+		"shppict", "shprslt", "shptxt", "six", "sixteen", "sixteenth", "sixth",
+		"sixtieth", "sixty", "sn", "softline", "sort", "sp", "st", "staticval",
+		"strconv", "strike", "striked", "strings", "stylesheet", "sub",
+		"subject", "super", "sv", "tab", "tc", "tcn", "template", "ten", "tenth",
+		"th", "themedata", "third", "thirteen", "thirteenth", "thirtieth",
+		"thirty", "three", "time", "title", "titlepg", "trhdr", "trowd", "ts",
+		"twelfth", "twelve", "twentieth", "twenty", "two", "u", "uc", "ud", "ul",
+		"uld", "uldash", "uldashd", "uldashdd", "uldb", "ulhwave", "ulldash",
+		"ulnone", "ulth", "ulthd", "ulthdash", "ulthdashd", "ulthdashdd",
+		"ulthldash", "ululdbwave", "ulw", "ulwave", "unicode", "upperLetter",
+		"upperRoman", "upr", "userprops", "v", "wbitmap", "wmetafile", "wmf",
+		"wzDescription", "x", "xc", "xe", "xl", "xlsb", "xlsm", "xlsx",
+		"xmlnstbl", "yr", "zwbo", "zwj", "zwnbo", "zwnj",
 	} {
 		m[w] = w
 	}
 	return m
 }()
 
+// wordName is the name of a control word, interned, or "" for a word no
+// reader of this module looks for.
 func wordName(b []byte) string {
-	if s, ok := words[string(b)]; ok {
-		return s
-	}
-	return string(b)
+	return words[string(b)]
 }

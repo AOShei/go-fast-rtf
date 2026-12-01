@@ -32,6 +32,13 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
     where one runs past the window), and finds the end of a run of text
     with a table of the bytes that end one: 31.63 to 28.16 thousand
     million instructions (-11.0%).
+  - Every name the readers look for is interned, and a control word
+    with another name (`\insrsid`, `\langfe`, ... most of a Word
+    file's) is given without its name, where each such name was
+    allocated: 28.15 to 27.03 thousand million instructions (-4.0%),
+    306 to 248 MB (-18.9%), 7.94 to 1.67 million allocations (-78.9%).
+    A test reads the readers' sources and checks that every string in
+    them that could name a control word is interned.
 
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same

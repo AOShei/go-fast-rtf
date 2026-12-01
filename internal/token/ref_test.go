@@ -245,6 +245,7 @@ func same(src []byte, n int, oneByte bool, keep int64) string {
 	ref.KeepBin, l.KeepBin = keep, keep
 	for i := 0; ; i++ {
 		a, b := ref.Next(), l.Next()
+		a.Name = words[a.Name] // "" for a name no reader looks for
 		if a.Kind != b.Kind || a.Name != b.Name || a.Param != b.Param || a.HasParam != b.HasParam || a.Sym != b.Sym ||
 			!bytes.Equal(a.Data, b.Data) || a.BinLen != b.BinLen || ref.Read != l.Read {
 			return fmt.Sprintf("token %d: %+v (read %d), want %+v (read %d)", i, b, l.Read, a, ref.Read)

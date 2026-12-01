@@ -2,8 +2,15 @@
 
 ## Unreleased
 
-Pins go-fast-core v0.1.33 (after v0.1.31, the release's; v0.1.32 came
-between). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
+Pins go-fast-core v0.1.34 (after v0.1.31, the release's; v0.1.32 and
+v0.1.33 came between).
+
+- **The DOS code pages 437 and 850 are decoded** (core v0.1.34): a file
+  that declares `\ansicpg437` or `\ansicpg850`, `\pc` or `\pca`, or a
+  font with `\fcharset254` or `\fcharset255`. Its bytes above 0x7F were
+  U+FFFD, with `text.unmapped_glyphs` ("code page 850 was not decoded");
+  a French text in 850 now reads "Français : été, là où naïve".
+  Johab (1361) stays not decoded. Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 

@@ -78,8 +78,9 @@ never shows, a second part of kind `stored` follows it (see below);
 Text is decoded through `\uN` (with the `\ucN` fallback bytes skipped,
 surrogate pairs joined) and `\'hh` through the code page of the current font
 (`\cpgN`, else `\fcharsetN`) or of the document (`\ansicpgN`, `\ansi`,
-`\mac`), decoded by go-fast-core's `charset`, the series' shared decoder.
-Single-byte code pages 874, 1250 to 1258 and
+`\mac`, `\pc`, `\pca`), decoded by go-fast-core's `charset`, the series' shared decoder.
+Single-byte code pages 874, 1250 to 1258, the DOS code pages 437
+(`\pc`, `\fcharset254`) and 850 (`\pca`, `\fcharset255`) and
 Mac Roman (10000) are decoded, UTF-8 (65001), and the double-byte code
 pages 932 (Japanese), 936 (Simplified Chinese), 949 (Korean) and 950
 (Traditional Chinese, with the HKSCS pairs 950 leaves undefined), in `\'hh`
@@ -94,7 +95,7 @@ are U+E000 to U+E765, and 0x80 is the euro sign. Any other byte or pair the
 table does not map, and a lead byte with no trail byte, are one U+FFFD each
 (a lead byte followed by an ASCII byte that makes no character with it is
 U+FFFD, and the ASCII byte is read again), and `text.unmapped_glyphs`
-names the code page. Other code pages (437, 850, Johab, ...) are not
+names the code page. Other code pages (Johab 1361, ...) are not
 decoded. The ligatures
 U+FB00 to U+FB06 (Mac Roman has two) are written as their letters.
 
@@ -230,7 +231,7 @@ Table nesting deeper than 64 is taken as 64.
 
 ## What is not read
 
-- Code pages other than those listed above (437, 850, Johab 1361, ...).
+- Code pages other than those listed above (Johab 1361, ...).
 - Fonts with `\fcharset2` (Symbol and other symbol fonts) are not mapped
   to the characters they draw: bytes below 0x80 are given as ASCII, and
   bytes above 0x7F are U+FFFD with `text.unmapped_glyphs`, except 0xB7,

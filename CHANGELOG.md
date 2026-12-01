@@ -27,6 +27,11 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
     document's code page changes, where the font table was looked up
     for each run and each escape (twice, since the symbol fonts): 32.65
     to 31.63 thousand million instructions (-3.1%).
+  - The lexer reads a control word, its number and an escape from the
+    window by index, where it read them byte by byte (as it still does
+    where one runs past the window), and finds the end of a run of text
+    with a table of the bytes that end one: 31.63 to 28.16 thousand
+    million instructions (-11.0%).
 
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same

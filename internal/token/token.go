@@ -232,12 +232,8 @@ func (l *Lexer) Next() Token {
 		if have == 0 {
 			i++ // the first byte is text whatever it is
 		}
-		limit := min(l.end, start+maxText)
-		for i < limit {
-			c := l.buf[i]
-			if c == '{' || c == '}' || c == '\\' || c == '\r' || c == '\n' {
-				break
-			}
+		run := l.buf[:min(l.end, start+maxText)]
+		for i < len(run) && !delim[run[i]] {
 			i++
 		}
 		l.Read += int64(i - l.pos)
@@ -261,7 +257,115 @@ func hexVal(c byte) (byte, bool) {
 	return 0, false
 }
 
+// delim marks the bytes that end a run of text.
+var delim = [256]bool{'{': true, '}': true, '\\': true, '\r': true, '\n': true}
+
+// fastWindow is how much of the window control reads from by index: a
+// name of 32 letters, a sign, 10 digits and a space, with room to spare.
+const fastWindow = 64
+
 func (l *Lexer) control() Token {
+	if l.end-l.pos >= fastWindow {
+		if t, ok := l.controlFast(); ok {
+			return t
+		}
+	}
+	return l.controlSlow()
+}
+
+// controlFast reads a control word, a control symbol or an escape after
+// the backslash from the window by index, as controlSlow reads it byte
+// by byte. ok is false, and nothing is read, where what it reads runs
+// past the window before the input ends: controlSlow reads it then.
+func (l *Lexer) controlFast() (t Token, ok bool) {
+	b, i, end := l.buf, l.pos, l.end
+	c := b[i]
+	if !isLetter(c) {
+		switch c {
+		case '\'':
+			h1, ok1 := hexVal(b[i+1])
+			h2, ok2 := hexVal(b[i+2])
+			if !ok1 || !ok2 {
+				return Token{}, false // a damaged escape: as controlSlow has it
+			}
+			l.pos += 3
+			l.Read += 3
+			return Token{Kind: Hex, Sym: h1<<4 | h2}, true
+		case '\r', '\n':
+			l.pos++
+			l.Read++
+			return Token{Kind: Word, Name: "par"}, true
+		}
+		l.pos++
+		l.Read++
+		return Token{Kind: Symbol, Sym: c}, true
+	}
+	j := i + 1
+	for j < end && isLetter(b[j]) {
+		j++
+	}
+	if j == end && !l.eof {
+		return Token{}, false
+	}
+	t = Token{Kind: Word, Name: wordName(b[i:min(j, i+maxName)])}
+	done := func(at int) {
+		l.Read += int64(at - l.pos)
+		l.pos = at
+	}
+	if j == end {
+		done(j) // the input ends after the name
+		return t, true
+	}
+	k := j
+	neg := false
+	if b[k] == '-' {
+		switch {
+		case k+1 < end && isDigit(b[k+1]):
+			neg = true
+			k++
+		case k+1 == end && !l.eof:
+			return Token{}, false
+		default:
+			// The '-' is text, the byte before pos, kept in the window
+			// for the next token.
+			done(k + 1)
+			l.dash = true
+			return t, true
+		}
+	}
+	m := k
+	if isDigit(b[m]) {
+		var v int64
+		for m < end && isDigit(b[m]) {
+			if m-k < maxDigits {
+				v = v*10 + int64(b[m]-'0')
+			}
+			m++
+		}
+		if m == end && !l.eof {
+			return Token{}, false
+		}
+		if m-k > maxDigits {
+			v = 1 << 40 // clamped below
+		}
+		if neg {
+			v = -v
+		}
+		t.Param, t.HasParam = clamp32(v), true
+		if m == end {
+			done(m) // the input ends after the number
+			return l.bin(t), true
+		}
+	}
+	if b[m] == ' ' {
+		m++ // the space that ends a control word is part of it
+	}
+	done(m)
+	return l.bin(t), true
+}
+
+// controlSlow reads what follows a backslash byte by byte.
+func (l *Lexer) controlSlow() Token {
 	c, ok := l.readByte()
 	if !ok {
 		return Token{Kind: EOF}

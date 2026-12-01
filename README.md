@@ -78,8 +78,9 @@ never shows, a second part of kind `stored` follows it (see below);
 Text is decoded through `\uN` (with the `\ucN` fallback bytes skipped,
 surrogate pairs joined) and `\'hh` through the code page of the current font
 (`\cpgN`, else `\fcharsetN`) or of the document (`\ansicpgN`, `\ansi`,
-`\mac`), decoded by go-fast-core's `charset`, the series' shared decoder.
-Single-byte code pages 874, 1250 to 1258 and
+`\mac`, `\pc`, `\pca`), decoded by go-fast-core's `charset`, the series' shared decoder.
+Single-byte code pages 874, 1250 to 1258, the DOS code pages 437
+(`\pc`, `\fcharset254`) and 850 (`\pca`, `\fcharset255`) and
 Mac Roman (10000) are decoded, UTF-8 (65001), and the double-byte code
 pages 932 (Japanese), 936 (Simplified Chinese), 949 (Korean) and 950
 (Traditional Chinese, with the HKSCS pairs 950 leaves undefined), in `\'hh`
@@ -94,7 +95,7 @@ are U+E000 to U+E765, and 0x80 is the euro sign. Any other byte or pair the
 table does not map, and a lead byte with no trail byte, are one U+FFFD each
 (a lead byte followed by an ASCII byte that makes no character with it is
 U+FFFD, and the ASCII byte is read again), and `text.unmapped_glyphs`
-names the code page. Other code pages (437, 850, Johab, ...) are not
+names the code page. Other code pages (Johab 1361, ...) are not
 decoded. The ligatures
 U+FB00 to U+FB06 (Mac Roman has two) are written as their letters.
 
@@ -179,7 +180,7 @@ Besides the shared codes (`limit.exceeded`, `part.no_text`,
 | `text.unmapped_glyphs` | warning | bytes in a code page that is not decoded, bytes above 0x9F (pairs, in a double-byte code page) their code page leaves undefined, bytes above 0x7F in a Symbol font (`\fcharset2`) other than 0xB7, unpaired surrogates. One warning for the body: with more than one code page it gives the total, says what happened in each of the first eight (in the order of their numbers) and counts the rest. The first 64 code pages met are counted one by one; past them the rest are counted together, and the message says "at least" so many more |
 | `image.unsupported_encoding` | warning | with `ImagesData`, a picture in a format whose bytes cannot be given as a file (device-dependent bitmap, OS/2 metafile, no format named) |
 | `input.trailing_data` | info | data follows the document's closing brace; the message gives how many bytes. Its text is in the stored part as `after_end`. On the document when there is no stored part to carry it |
-| `input.unread_content` | warning | content this version does not read: equations (`\mmath`); the message names it with the count |
+| `input.unread_content` | warning | content this version does not read: equations (`\mmath`); the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library, names it with the count: "2 equations" |
 | `text.control_characters_removed` | info | control characters with no meaning as text (in `\'xx`, `\uN` or the bytes of the text) were removed, in the body or the metadata; the message gives the count. Raw line breaks in the source are not text and are not counted |
 
 This library has no codes of its own. `rtf.unread_content` and `rtf.control_characters_removed`, before v0.2.0, are the two shared codes above; the Go names `WarnUnreadContent` and `WarnControlCharsRemoved` are deprecated and have the shared values.
@@ -230,7 +231,7 @@ Table nesting deeper than 64 is taken as 64.
 
 ## What is not read
 
-- Code pages other than those listed above (437, 850, Johab 1361, ...).
+- Code pages other than those listed above (Johab 1361, ...).
 - Fonts with `\fcharset2` (Symbol and other symbol fonts) are not mapped
   to the characters they draw: bytes below 0x80 are given as ASCII, and
   bytes above 0x7F are U+FFFD with `text.unmapped_glyphs`, except 0xB7,

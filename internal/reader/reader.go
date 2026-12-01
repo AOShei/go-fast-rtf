@@ -217,7 +217,7 @@ type reader struct {
 	deleted, inserted int
 	clamped           int
 	external, active  int
-	unread            map[string]int
+	unread            map[[2]string]int // by the names of one and several
 	sawImage          bool
 	pictN             int
 	textCut, decCut   bool
@@ -258,7 +258,7 @@ func Read(ctx context.Context, src io.Reader, cfg Config) (*gofastcore.Document,
 		lists:     map[int32][]int32{},
 		lsList:    map[int32]int32{},
 		unmapped:  map[int]int{},
-		unread:    map[string]int{},
+		unread:    map[[2]string]int{},
 		delivered: map[string]bool{},
 		info:      map[string]*strbuf{},
 		dates:     map[string]*dateBuf{},
@@ -770,12 +770,14 @@ func (r *reader) finish() {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnHeadingLevelClamped, strconv.Itoa(r.clamped)+" headings deeper than level 6")
 	}
 	if len(r.unread) > 0 {
-		names := make([]string, 0, len(r.unread))
+		// Worded by core, the same in every library: "2 equations".
+		items := make([]gofastcore.Unread, 0, len(r.unread))
 		for k, n := range r.unread {
-			names = append(names, fmt.Sprintf("%s (%d)", k, n))
+			items = append(items, gofastcore.Unread{N: n, One: k[0], Many: k[1]})
 		}
-		sort.Strings(names)
-		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, "content this version does not read: "+strings.Join(names, ", "))
+		if msg := gofastcore.UnreadContentMessage(items); msg != "" {
+			part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, msg)
+		}
 	}
 	if r.external > 0 {
 		// Worded by core, the same in every library; hyperlinks are not

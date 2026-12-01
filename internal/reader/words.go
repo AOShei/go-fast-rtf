@@ -25,9 +25,9 @@ var knownStar = map[string]bool{
 }
 
 // unreadStar names the skipped destinations that hold content a reader
-// sees, so that a warning can say what was not read.
-var unreadStar = map[string]string{
-	"mmath": "equation", "moMathPara": "equation", "moMath": "equation",
+// sees, so that a warning can say what was not read: one, and several.
+var unreadStar = map[string][2]string{
+	"mmath": {"equation", "equations"}, "moMathPara": {"equation", "equations"}, "moMath": {"equation", "equations"},
 }
 
 var infoItems = map[string]bool{

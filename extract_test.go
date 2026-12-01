@@ -184,6 +184,30 @@ func TestDeletion(t *testing.T) {
 	}
 }
 
+// TestDOSCodePages checks the DOS code pages 437 and 850 (core v0.1.34),
+// which were not decoded: a French text in 850 (\ansicpg850 and \pca),
+// box drawing in 437 (\pc), and both by a font's OEM character set
+// (\fcharset254 for 437, \fcharset255 for 850). No byte is U+FFFD.
+func TestDOSCodePages(t *testing.T) {
+	fr := `Fran\'87ais : \'82t\'82, l\'85 o\'97 na\'8bve \'d4 Gar\'87on`
+	want := "Fran\u00e7ais : \u00e9t\u00e9, l\u00e0 o\u00f9 na\u00efve \u00c8 Gar\u00e7on"
+	for _, c := range []struct{ name, src, want string }{
+		{"ansicpg850", `{\rtf1\ansi\ansicpg850\deff0{\fonttbl{\f0 Courier;}}\pard ` + fr + `\par}`, want},
+		{"pca", `{\rtf1\pca\deff0{\fonttbl{\f0 Courier;}}\pard ` + fr + `\par}`, want},
+		{"fcharset255", `{\rtf1\ansi\deff0{\fonttbl{\f0\fcharset255 Terminal;}}\pard ` + fr + `\par}`, want},
+		{"pc", `{\rtf1\pc\deff0{\fonttbl{\f0 Courier;}}\pard caf\'82 \'b0\'b1\'b2 \'c9\'cd\par}`, "caf\u00e9 \u2591\u2592\u2593 \u2554\u2550"},
+		{"fcharset254", `{\rtf1\ansi\deff0{\fonttbl{\f0\fcharset254 Terminal;}}\pard caf\'82 \'c9\'cd\par}`, "caf\u00e9 \u2554\u2550"},
+	} {
+		doc := extract(t, c.src, nil)
+		if bs := blocks(doc); len(bs) != 1 || bs[0].Text != c.want {
+			t.Errorf("%s: %s", c.name, dump(doc))
+		}
+		if doc.Parts[0].Has(gofastcore.WarnTextUnmappedGlyphs) {
+			t.Errorf("%s: warnings %+v", c.name, doc.Parts[0].Warnings)
+		}
+	}
+}
+
 func TestUnicodeAndCodePages(t *testing.T) {
 	// 0x98 is undefined in code page 1251: the C1 control U+0098, as the
 	// WHATWG Encoding Standard has it, which the text conventions remove.

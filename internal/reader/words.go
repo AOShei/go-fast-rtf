@@ -159,16 +159,16 @@ func (r *reader) word(t token.Token) {
 	switch name {
 	// The document.
 	case "ansi":
-		r.ansicpg = 1252
+		r.setCodePage(1252)
 	case "mac":
-		r.ansicpg = 10000
+		r.setCodePage(10000)
 	case "pc":
-		r.ansicpg = 437
+		r.setCodePage(437)
 	case "pca":
-		r.ansicpg = 850
+		r.setCodePage(850)
 	case "ansicpg":
 		if has && v > 0 {
-			r.ansicpg = int(v)
+			r.setCodePage(int(v))
 		}
 	case "deff":
 		r.deff = v
@@ -642,7 +642,7 @@ func (r *reader) fontWord(name string, v int32) {
 		r.fontName = r.fontName[:0]
 		if _, ok := r.fonts[v]; !ok {
 			if len(r.fonts) < maxDefs {
-				r.fonts[v] = font{}
+				r.setFont(v, font{})
 			} else {
 				r.fontDropped = true // counted where its entry ends: ";" (text) or close
 			}
@@ -651,12 +651,12 @@ func (r *reader) fontWord(name string, v int32) {
 		f, ok := r.fonts[r.curFont]
 		if ok && f.cpg == 0 {
 			f.cp = charset.ForCharset(int(v))
-			r.fonts[r.curFont] = f
+			r.setFont(r.curFont, f)
 		}
 	case "cpg":
 		if f, ok := r.fonts[r.curFont]; ok && v > 0 {
 			f.cp, f.cpg = int(v), int(v)
-			r.fonts[r.curFont] = f
+			r.setFont(r.curFont, f)
 		}
 	}
 }

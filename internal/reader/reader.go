@@ -186,10 +186,17 @@ type reader struct {
 	// fontDropped: the font table entry being read names a font past
 	// maxDefs; it is counted when the entry's group ends.
 	fontDropped bool
-	curFont     int32            // font being defined in the font table
-	fontName    []byte           // the name of the font being defined, up to maxFontName
-	styles      map[int32]*style // paragraph styles (and section and table styles)
-	cstyles     map[int32]*style // character styles
+	curFont     int32 // font being defined in the font table
+	// fontGen counts the changes to the font table and the document's
+	// code page; fontInfo keeps what it gave for cacheFont until it
+	// changes.
+	fontGen, cacheGen uint32
+	cacheFont         int32
+	cacheCP           int
+	cacheSym          symbol.Font
+	fontName          []byte           // the name of the font being defined, up to maxFontName
+	styles            map[int32]*style // paragraph styles (and section and table styles)
+	cstyles           map[int32]*style // character styles
 	// numbering holds the lists by their \listid and the overrides by
 	// their \ls; num counts the labels.
 	numbering numbering
@@ -288,6 +295,7 @@ func Read(ctx context.Context, src io.Reader, cfg Config) (*gofastcore.Document,
 		part:      &gofastcore.Part{Kind: gofastcore.PartBody, Number: 1},
 		store:     &gofastcore.Part{Kind: gofastcore.PartStored, Number: 2},
 		ansicpg:   1252,
+		fontGen:   1,
 		fonts:     map[int32]font{},
 		styles:    map[int32]*style{},
 		cstyles:   map[int32]*style{},
@@ -552,7 +560,7 @@ func (r *reader) fontNamed() {
 	if sym := symbol.ByName(string(r.fontName)); sym != symbol.None {
 		if f, ok := r.fonts[r.curFont]; ok {
 			f.sym = sym
-			r.fonts[r.curFont] = f
+			r.setFont(r.curFont, f)
 		}
 	}
 	r.fontName = r.fontName[:0]
@@ -560,10 +568,39 @@ func (r *reader) fontNamed() {
 
 // symFont is the symbol font of the current font, or symbol.None.
 func (r *reader) symFont() symbol.Font {
-	if f, ok := r.fonts[r.top().c.font]; ok {
-		return f.sym
+	_, sym := r.fontInfo()
+	return sym
+}
+
+// fontInfo is the code page and the symbol font of the current font. It
+// is asked for every run of text and every escape, and the font changes
+// far less often: what it was last asked for is kept until the font, the
+// font table or the document's code page changes (fontGen).
+func (r *reader) fontInfo() (cp int, sym symbol.Font) {
+	font := r.top().c.font
+	if r.cacheGen != r.fontGen || r.cacheFont != font {
+		cp, sym = r.ansicpg, symbol.None
+		if f, ok := r.fonts[font]; ok {
+			if f.cp != 0 {
+				cp = f.cp
+			}
+			sym = f.sym
+		}
+		r.cacheFont, r.cacheGen, r.cacheCP, r.cacheSym = font, r.fontGen, cp, sym
 	}
-	return symbol.None
+	return r.cacheCP, r.cacheSym
+}
+
+// setFont changes the font table's entry id.
+func (r *reader) setFont(id int32, f font) {
+	r.fonts[id] = f
+	r.fontGen++
+}
+
+// setCodePage changes the document's code page.
+func (r *reader) setCodePage(cp int) {
+	r.ansicpg = cp
+	r.fontGen++
 }
 
 // symbolByte gives the character that code b stands for in the symbol
@@ -580,11 +617,8 @@ func (r *reader) symbolByte(sym symbol.Font, b byte) {
 
 // codePage is the code page of text in the current font.
 func (r *reader) codePage() int {
-	g := r.top()
-	if f, ok := r.fonts[g.c.font]; ok && f.cp != 0 {
-		return f.cp
-	}
-	return r.ansicpg
+	cp, _ := r.fontInfo()
+	return cp
 }
 
 // text reads a run of text bytes.

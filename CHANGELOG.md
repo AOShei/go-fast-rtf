@@ -22,6 +22,11 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
     `\line`, ...) are found by a switch where a map was looked up for
     every control word: 33.95 to 32.66 thousand million instructions
     (-3.8%).
+  - The code page and symbol font of the current font are kept from one
+    run of text to the next until the font, the font table or the
+    document's code page changes, where the font table was looked up
+    for each run and each escape (twice, since the symbol fonts): 32.65
+    to 31.63 thousand million instructions (-3.1%).
 
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same

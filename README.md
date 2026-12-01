@@ -62,7 +62,7 @@ never shows, a second part of kind `stored` follows it (see below);
 | `\footnote` | `footnote` after its paragraph, paragraphs joined by `\n`; `Marker` is its number (`\chftn`) in the document's format (`\ftnnar`, `\aftnnrlc`, ...): arabic for footnotes, lower-case roman for endnotes (`\ftnalt`) unless the document says otherwise |
 | `\annotation` with `\atnauthor`/`\atnid`, `\atndate` | `note` of type `comment`, with `author` and `date` |
 | `\deleted` | left out of the text and kept as a `note` of type `deletion` with `author` (`\revauthdel` and the revision table) and `date` (`\revdttmdel`); `text.tracked_changes` |
-| `\field` | the result (`\fldrslt`) is in the text; the instruction (`\fldinst`) is a `note` of type `field`, with no display reason and `Attrs["stored"] = "field_code"` (Markdown and text leave it out unless `-stored` or `-stored=field_code`, as for .docx); `\xe`, `\tc` and `\tcn` entries are such notes too (`XE entry`, `TC entry`); a field nested in an instruction is written into it as `{ ... }` |
+| `\field` | the result (`\fldrslt`) is in the text; the instruction (`\fldinst`) is a `note` of type `field`, with no display reason and `Attrs["stored"] = "field_code"` (Markdown and text leave it out unless `-stored` or `-stored=field_code`, as for .docx); `\xe`, `\tc` and `\tcn` entries are such notes too (`XE entry`, `TC entry`); a field nested in an instruction is written into it as `{ ... }`, and counted in warnings by its own instruction |
 | `HYPERLINK` field | with `Options.Spans`, a span with `Href` over the result (`\l` gives `#anchor`); in a table cell, `Table.Cells[].Href` |
 | `\pict` | `image` after its paragraph: `Image.ID` `pict-N`, MIME from `\pngblip`, `\jpegblip`, `\emfblip`, `\wmetafile`, `\macpict`, `\dibitmap`, `\wbitmap`; pixel size from the PNG or JPEG header, or `\picw`/`\pich` for bitmaps; alt text from `wzDescription` of `\picprop` or of the shape. `\nonshppict` and `\shprslt` (copies for old readers) are skipped |
 | `\shptxt`, `\dptxbxtext` | the text of a text box (of a shape, or of a Word 6/95 drawing object `\do`): its blocks follow the paragraph the shape is in |
@@ -173,7 +173,7 @@ Besides the shared codes (`limit.exceeded`, `part.no_text`,
 | Code | Severity | What happened |
 |---|---|---|
 | `input.repaired` | info | the file ends inside open groups; it was read as far as it goes |
-| `input.external_reference` | warning | a linked object, an `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field, a remote `\*\template`; nothing was fetched |
+| `input.external_reference` | warning | a linked object, an `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field, a remote `\*\template`; nothing was fetched. A field's type is the first word of its instruction as go-fast-core's `fieldcode` reads it, as for .doc and .docx; a field nested in another's instruction counts too |
 | `input.active_content` | info | a `DDE` or `DDEAUTO` field, an ActiveX control (`\objocx`); nothing was run |
 | `text.tracked_changes` | info | the document has insertions (`\revised`) or deletions (`\deleted`) |
 | `text.unmapped_glyphs` | warning | bytes in a code page that is not decoded, bytes above 0x9F (pairs, in a double-byte code page) their code page leaves undefined, bytes above 0x7F in a Symbol font (`\fcharset2`) other than 0xB7, unpaired surrogates. One warning for the body: with more than one code page it gives the total, says what happened in each of the first eight (in the order of their numbers) and counts the rest. The first 64 code pages met are counted one by one; past them the rest are counted together, and the message says "at least" so many more |
@@ -220,9 +220,10 @@ given, and say nothing: a style name is read up to 512 bytes, only to
 find "heading N"; a shape property's name up to 256 bytes, and the values
 of `fHidden` and `fHorizRule`, to match and read them; `\*\template` up to
 2 KiB, only to see whether it is remote; the first 64 words of a field
-instruction, to find a `HYPERLINK` target and the fields counted in
-warnings; nine levels of a list definition; a control word's name up to
-32 letters and its number up to 10 digits, a longer number being taken
+instruction, to find a `HYPERLINK` target, and its first word up to 64
+bytes, to find the fields counted in warnings; nine levels of a list
+definition; a control word's name up to 32 letters and its number up to
+10 digits, a longer number being taken
 as the largest 32-bit one (the specification bounds both more tightly);
 font names are not read.
 Table nesting deeper than 64 is taken as 64.

@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+Pins go-fast-core v0.1.32 (after v0.1.31).
+
+- **Field types are read by core's `fieldcode`** (`Type`, `KindOf`), as
+  go-fast-msbin reads them in a .doc file and go-fast-ooxml in a .docx
+  file, so the same document raises the same `input.external_reference`
+  and `input.active_content` in all three. The type is the first word of
+  the instruction and now ends at a quote or a backslash as well as at
+  white space: `INCLUDETEXT"a.doc"` and `INCLUDEPICTURE\d "a.png"` count,
+  where this library read `INCLUDETEXTa.doc` and `INCLUDEPICTURE\d` and
+  counted nothing. Severities and messages do not change.
+- **A field nested in another field's instruction is counted**, by its own
+  instruction, as go-fast-msbin and go-fast-ooxml count it: in
+  `{\field{\*\fldinst IF x = 1 {\field{\*\fldinst INCLUDETEXT "a.doc"}}}}`
+  the `INCLUDETEXT` was folded into the `IF` and never counted. Each field
+  counts once: the parent's type is its own first word. The field note
+  is unchanged.
+- Over the corpus with spans on, against main: no dev file (of 70) and no
+  held-out file (of 24) changes, nor any of 1,253 other RTF files (bench
+  documents and RTF bodies taken from .msg files); none has a nested
+  external or active field or a type run into a quote or backslash.
 - **`input.active_content` is info**, not warning, as in every other
   go-fast library (go-fast-msbin raises it at info for the same `DDE`
   fields of a .doc file): the field's result is read, and nothing is

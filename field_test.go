@@ -83,3 +83,28 @@ func TestNestedFieldNote(t *testing.T) {
 		t.Errorf("text %q", got)
 	}
 }
+
+// TestExternalReferenceMessage checks that input.external_reference is
+// worded by core's ExternalReferenceMessage, as in every library.
+func TestExternalReferenceMessage(t *testing.T) {
+	field := func(instr string) string { return `{\field{\*\fldinst ` + instr + `}{\fldrslt r}}` }
+	for _, c := range []struct {
+		body string
+		want string
+	}{
+		{field(`INCLUDETEXT "a.doc"`), "1 reference to a file or address outside the document; nothing was fetched"},
+		{field(`INCLUDETEXT "a.doc"`) + field(`INCLUDEPICTURE "b.png"`) + field(`INCLUDETEXT "a.doc"`),
+			"3 references to files or addresses outside the document; nothing was fetched"},
+	} {
+		doc := extract(t, wrap(`\pard A `+c.body+`\par`), nil)
+		var got []string
+		for _, w := range doc.Warnings {
+			if w.Code == gofastcore.WarnInputExternalReference {
+				got = append(got, w.Message)
+			}
+		}
+		if len(got) != 1 || got[0] != c.want || got[0] != gofastcore.ExternalReferenceMessage(len(strings.Split(c.body, `\field`))-1, "") {
+			t.Errorf("messages %q, want %q", got, c.want)
+		}
+	}
+}

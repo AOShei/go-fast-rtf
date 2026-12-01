@@ -778,7 +778,9 @@ func (r *reader) finish() {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, "content this version does not read: "+strings.Join(names, ", "))
 	}
 	if r.external > 0 {
-		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, fmt.Sprintf("%d, not counting hyperlinks; nothing was fetched", r.external))
+		// Worded by core, the same in every library; hyperlinks are not
+		// counted (core's README, input.external_reference).
+		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(r.external, ""))
 	}
 	if r.active > 0 {
 		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, fmt.Sprintf("%d fields or controls that run commands or programs; nothing was run", r.active))

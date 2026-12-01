@@ -7,6 +7,11 @@ branch). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 
+- **`input.external_reference` is worded by core's
+  `ExternalReferenceMessage`**, as in every go-fast library: "2
+  references to files or addresses outside the document; nothing was
+  fetched", where this library wrote "2, not counting hyperlinks; nothing
+  was fetched". The number does not change.
 - **Field types are read by core's `fieldcode`** (`Type`, `KindOf`), as
   go-fast-msbin reads them in a .doc file and go-fast-ooxml in a .docx
   file, so the same document raises the same `input.external_reference`

@@ -23,6 +23,11 @@ type shape struct {
 	hrule  bool    // fHorizRule: the shape is Word's horizontal line
 	images []gofastcore.Block
 	boxed  []boxed // the blocks of its text box (\shptxt), and of shapes in it
+	// wordArt is the text of a WordArt shape (gtextUNICODE), which draws
+	// its letters as a picture; textBox says the shape has a text box.
+	wordArt    string
+	wordArtBuf *strbuf
+	textBox    bool
 }
 
 // boxed is a block of a shape's text box and the flow it goes to.
@@ -59,6 +64,13 @@ func (r *reader) openShape(g *group) {
 			r.holdBlock(&b)
 			out = append(out, boxed{parent: top.flow, b: b})
 		}
+		if !s.textBox {
+			// WordArt: the shape's text, where a text box's would be.
+			for _, b := range r.wordArtBlocks(s.wordArt, s.wordArtBuf) {
+				r.holdBlock(&b)
+				out = append(out, boxed{parent: top.flow, b: b})
+			}
+		}
 		out = append(out, s.boxed...)
 		box := top.flow
 		for i := range out {
@@ -83,6 +95,25 @@ func (r *reader) openShape(g *group) {
 			r.cutBuf(atBody, altCut, s.altBuf)
 		}
 	}
+}
+
+// wordArtBlocks gives the text of WordArt (gtextUNICODE), which a shape
+// or a picture draws as a picture of letters, as a paragraph for each of
+// its lines, as go-fast-msbin reads it in a slide and a sheet; in a
+// header they become header blocks. buf is where it was read, to report a
+// cut. The caller holds their cost.
+func (r *reader) wordArtBlocks(text string, buf *strbuf) []gofastcore.Block {
+	if text == "" || r.cfg.DropBody {
+		return nil
+	}
+	var out []gofastcore.Block
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, gofastcore.Block{Kind: gofastcore.KindParagraph, Text: line})
+		}
+	}
+	r.cutBuf(atBody, "WordArt text (gtextUNICODE) is cut at", buf)
+	return out
 }
 
 // inShapeBox reports whether what is being read is in the text box of the
@@ -135,6 +166,14 @@ func (r *reader) shapeProp(name, value string, buf *strbuf) {
 		} else if r.shape != nil {
 			r.shape.alt, r.shape.altBuf = value, buf
 		}
+	case name == "gtextUNICODE":
+		// The text of WordArt, of a shape or of a picture's \picprop
+		// (WordArt in the line of the text); the last one counts.
+		if r.pict != nil {
+			r.pict.wordArt, r.pict.wordArtBuf = value, buf
+		} else if r.shape != nil {
+			r.shape.wordArt, r.shape.wordArtBuf = value, buf
+		}
 	case name == "fHidden" && r.pict == nil && r.shape != nil:
 		// A boolean: 0 is false, anything else true; the last one counts.
 		n, err := strconv.Atoi(value)
@@ -169,6 +208,10 @@ type pict struct {
 	altBuf *strbuf // where alt was read, to report a cut
 	cut    bool    // the data was more than could be kept
 	hrule  bool    // fHorizRule in its \picprop: Word's horizontal line
+	// wordArt is the text of WordArt the picture draws (gtextUNICODE in
+	// its \picprop).
+	wordArt    string
+	wordArtBuf *strbuf
 }
 
 // sniffBytes is how much of a picture is kept, when its data is not
@@ -289,6 +332,17 @@ func (r *reader) endPict(p *pict) {
 		return
 	}
 	r.sawImage = true
+	// The text of WordArt drawn as this picture follows it (core's rule
+	// for authors 10), and stands alone with ImagesNone.
+	defer func() {
+		for _, b := range r.wordArtBlocks(p.wordArt, p.wordArtBuf) {
+			if r.shape != nil && !r.inShapeBox() {
+				r.shape.images = append(r.shape.images, b)
+			} else {
+				r.deliver(r.top().flow, b)
+			}
+		}
+	}()
 	if r.opts.Images == gofastcore.ImagesNone {
 		return
 	}

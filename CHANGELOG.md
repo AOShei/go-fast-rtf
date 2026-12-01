@@ -4,6 +4,14 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **WordArt's text is read** (audit R1): the shape property
+  `gtextUNICODE`, of a shape or of an inline picture's `\picprop`, gives
+  a paragraph for each of its lines where a text box's text would be,
+  after the picture that draws it; in a header, a header block (a
+  watermark); hidden with a hidden shape. It was dropped with no warning.
+  go-fast-msbin reads it in slides and sheets, and msbin and ooxml are
+  adding it for Word. Corpus: 5 bench files gain 9 paragraphs and 2
+  header blocks; no dev or held-out file has WordArt.
 - **A table in a header or footer is one header or footer block**
   (audit R2; core's rule for authors 6): rows on lines, cells separated
   by tabs, a hidden cell a span, by `blocktext.Lines.AddTable`, as

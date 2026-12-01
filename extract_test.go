@@ -882,3 +882,67 @@ func TestHeaderTable(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestWordArt checks that the text of WordArt (gtextUNICODE) is the
+// shape's text, a paragraph after the one the shape stands in, as
+// go-fast-msbin reads it, and a header block in a header (a watermark);
+// a hidden shape's is hidden.
+func TestWordArt(t *testing.T) {
+	art := func(text, hidden string) string {
+		return `{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 136}}{\sp{\sn gtextUNICODE}{\sv ` + text + `}}` + hidden + `}}`
+	}
+	src := wrap(`{\header \pard ` + art(`CONFIDENTIAL`, ``) + `Head\par}` +
+		`\pard Before ` + art(`WordArt words`, ``) + `after.\par` +
+		`\pard ` + art(`Secret`, `{\sp{\sn fHidden}{\sv 1}}`) + `Shown\par`)
+	doc := extract(t, src, nil)
+	type blk struct {
+		kind    gofastcore.Kind
+		text    string
+		display gofastcore.Display
+	}
+	var got []blk
+	for _, b := range blocks(doc) {
+		got = append(got, blk{b.Kind, b.Text, b.Display})
+	}
+	want := []blk{
+		{gofastcore.KindHeader, "Head", 0},
+		{gofastcore.KindHeader, "CONFIDENTIAL", 0},
+		{gofastcore.KindParagraph, "Before after.", 0},
+		{gofastcore.KindParagraph, "WordArt words", 0},
+		{gofastcore.KindParagraph, "Shown", 0},
+		{gofastcore.KindParagraph, "Secret", gofastcore.DisplayHidden},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("block %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// TestWordArtPicture checks that WordArt drawn as a picture in the line
+// of the text (gtextUNICODE in \picprop) gives its text after the
+// picture, and without it with ImagesNone.
+func TestWordArtPicture(t *testing.T) {
+	src := wrap(`\pard Title: {\pict{\*\picprop{\sp{\sn gtextUNICODE}{\sv Summer 2025}}{\sp{\sn fGtext}{\sv 1}}}\wmetafile8 0100}\par`)
+	for _, c := range []struct {
+		images gofastcore.ImageMode
+		kinds  []gofastcore.Kind
+	}{
+		{gofastcore.ImagesMeta, []gofastcore.Kind{gofastcore.KindParagraph, gofastcore.KindImage, gofastcore.KindParagraph}},
+		{gofastcore.ImagesNone, []gofastcore.Kind{gofastcore.KindParagraph, gofastcore.KindParagraph}},
+	} {
+		doc := extract(t, src, &gofastcore.Options{Images: c.images})
+		bs := blocks(doc)
+		if len(bs) != len(c.kinds) || bs[len(bs)-1].Text != "Summer 2025" {
+			t.Fatalf("%v: %s", c.images, dump(doc))
+		}
+		for i, k := range c.kinds {
+			if bs[i].Kind != k {
+				t.Errorf("%v: block %d is %s", c.images, i, bs[i].Kind)
+			}
+		}
+	}
+}

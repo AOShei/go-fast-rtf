@@ -324,7 +324,7 @@ func TestDefinitionsCut(t *testing.T) {
 func TestStoredTextCutWithoutStoredPart(t *testing.T) {
 	src := wrap(`{\*\docvar {n}{` + strings.Repeat("g", 3000) + `}}\pard Body\par`)
 	lim := gofastcore.Limits{MaxTextBytes: 2000}
-	const msg = "the text limit was reached; the stored data is cut off there"
+	msg := gofastcore.TextLimitMessage("the stored data is cut off there")
 	doc := extract(t, src, &gofastcore.Options{Limits: lim})
 	if part(doc, gofastcore.PartStored) != nil {
 		t.Fatalf("stored part given: %s", dump(doc))

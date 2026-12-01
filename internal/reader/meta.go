@@ -325,7 +325,7 @@ func (r *reader) fieldWarnings(code string, linked bool) {
 		}
 		r.external++
 	case fieldcode.Active:
-		r.active++
+		r.dde++
 	}
 }
 

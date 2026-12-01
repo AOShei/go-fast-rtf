@@ -12,6 +12,24 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
   rejects a `Continued` block that follows one of its kind in its part,
   which this library never writes. `part.no_text` was already info.
 
+- **One wording for budgets and active content** (core v0.2.0's
+  helpers): `limit.exceeded` for the text budget reads "the limit on
+  text (Limits.MaxTextBytes) was reached; the document is cut off there"
+  (`TextLimitMessage`; "the stored data is cut off there" for the stored
+  part), and for the decode budget "the limit on decoded bytes
+  (Limits.MaxDecodedBytes) was reached; pictures past it have no data,
+  and embedded objects past it are listed and not read"
+  (`DecodeLimitMessage`), where this library wrote "the text limit was
+  reached; ..." and "the decoded data limit was reached; ...".
+  `input.active_content` is worded by `ActiveContentMessage`, each kind
+  with its number: "2 DDE fields, 1 ActiveX control; none of it is run",
+  where it wrote "3 fields or controls that run commands or programs;
+  nothing was run". The numbers do not change.
+- **Encapsulated HTML kept back by the decode budget is reported**: a
+  `\fromhtml1` document whose HTML is longer than what is left of
+  `Limits.MaxDecodedBytes` listed the HTML child and read the RTF with no
+  warning on the document; it now carries `limit.exceeded` (core: a bound
+  that cuts or leaves out says so).
 - **The generator is metadata only** (core v0.2.0's rule; audit R8):
   `\*\generator` gives `Metadata.Application` and no longer a stored
   block of kind `generator`, which core v0.2.0 removes; no other go-fast

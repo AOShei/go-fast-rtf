@@ -707,3 +707,33 @@ func TestDropDown(t *testing.T) {
 		t.Errorf("field %+v", bs[2])
 	}
 }
+
+// TestSharedWordings checks that the text and decode budgets and active
+// content are worded by core's helpers, the same in every go-fast
+// library.
+func TestSharedWordings(t *testing.T) {
+	message := func(ws []gofastcore.Warning, code string) string {
+		for _, w := range ws {
+			if w.Code == code {
+				return w.Message
+			}
+		}
+		return ""
+	}
+	doc := extract(t, wrap(strings.Repeat(`\pard Some words in a paragraph.\par`, 1000)),
+		&gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 2000}})
+	if got, want := message(doc.Parts[0].Warnings, gofastcore.WarnLimitExceeded), gofastcore.TextLimitMessage("the document is cut off there"); got != want {
+		t.Errorf("text budget: %q, want %q", got, want)
+	}
+	doc = extract(t, wrap(`\pard x\par{\pict\pngblip `+strings.Repeat("ab", 5000)+`}`),
+		&gofastcore.Options{Images: gofastcore.ImagesData, Limits: gofastcore.Limits{MaxDecodedBytes: 1000}})
+	if got, want := message(doc.Parts[0].Warnings, gofastcore.WarnLimitExceeded),
+		gofastcore.DecodeLimitMessage("pictures past it have no data, and embedded objects past it are listed and not read"); got != want {
+		t.Errorf("decode budget: %q, want %q", got, want)
+	}
+	doc = extract(t, wrap(`\pard A {\field{\*\fldinst DDE excel "a.xls"}{\fldrslt 1}} {\field{\*\fldinst DDEAUTO excel "b.xls"}{\fldrslt 2}}`+
+		`{\object\objocx{\*\objclass Forms.CommandButton.1}{\result x}}\par`), nil)
+	if got, want := message(doc.Warnings, gofastcore.WarnInputActiveContent), "2 DDE fields, 1 ActiveX control; none of it is run"; got != want {
+		t.Errorf("active content: %q, want %q", got, want)
+	}
+}

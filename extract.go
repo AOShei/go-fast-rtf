@@ -175,7 +175,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	case depth < 0:
 		depth = 1 << 30
 	}
-	html, err := extractHTML(ctx, opts, io.NewSectionReader(r, start, size-start), dec, depth)
+	html, htmlCut, err := extractHTML(ctx, opts, io.NewSectionReader(r, start, size-start), dec, depth)
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +192,12 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if html != nil {
 		doc.Children = append([]*gofastcore.Document{html}, doc.Children...)
 	}
+	if htmlCut {
+		// The bound is reached; what the document holds is still read,
+		// from its RTF, but the HTML is not handed on.
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			gofastcore.DecodeLimitMessage("the HTML the document encapsulates (\\fromhtml1) is listed and not handed on; its RTF is read instead"))
+	}
 	doc.Source = gofastcore.Source{Format: "rtf", Name: opts.Name, MIME: "application/rtf", Size: size}
 	return doc, nil
 }
@@ -204,26 +210,26 @@ const HTMLName = "body.html"
 // \fromhtml1 ([MS-OXRTFEX]) and hands it to opts.ExtractChild as
 // text/html. It returns nil for a document that does not declare it. The
 // HTML counts against the decode budget; HTML longer than the budget
-// allows is not handed over, and the child is listed only.
-func extractHTML(ctx context.Context, opts *gofastcore.Options, src io.Reader, dec *gofastcore.DecodeBudget, depth int) (*gofastcore.Document, error) {
+// allows is not handed over, the child is listed only, and cut is true.
+func extractHTML(ctx context.Context, opts *gofastcore.Options, src io.Reader, dec *gofastcore.DecodeBudget, depth int) (doc *gofastcore.Document, cut bool, err error) {
 	res, err := htmlrtf.Extract(ctx, src, max(dec.Left(), 0), depth)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, false, ctx.Err()
 		}
-		return nil, fmt.Errorf("gofastrtf: %v: %w", err, gofastcore.ErrMalformed)
+		return nil, false, fmt.Errorf("gofastrtf: %v: %w", err, gofastcore.ErrMalformed)
 	}
 	if !res.Found {
-		return nil, nil
+		return nil, false, nil
 	}
 	mime := "text/html"
 	if cs := htmlrtf.Charset(res.CodePage); cs != "" {
 		mime += "; charset=" + cs
 	}
 	if res.Cut || !dec.Take(int64(len(res.HTML))) {
-		return opts.ExtractChild(ctx, HTMLName, mime, nil, 0), nil
+		return opts.ExtractChild(ctx, HTMLName, mime, nil, 0), true, nil
 	}
-	return opts.ExtractChild(ctx, HTMLName, mime, bytes.NewReader(res.HTML), int64(len(res.HTML))), nil
+	return opts.ExtractChild(ctx, HTMLName, mime, bytes.NewReader(res.HTML), int64(len(res.HTML))), false, nil
 }
 
 // hasBlocks reports whether the HTML child gave any blocks. The body

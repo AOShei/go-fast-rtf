@@ -216,12 +216,15 @@ type reader struct {
 	// counts for warnings
 	deleted, inserted int
 	clamped           int
-	external, active  int
-	unread            map[[2]string]int // by the names of one and several
-	sawImage          bool
-	pictN             int
-	textCut, decCut   bool
-	storeCut          bool // the text limit was reached in the stored data; no more is added
+	external          int
+	// dde counts DDE and DDEAUTO fields, activeX ActiveX controls
+	// (\objocx): what asks another program to run.
+	dde, activeX    int
+	unread          map[[2]string]int // by the names of one and several
+	sawImage        bool
+	pictN           int
+	textCut, decCut bool
+	storeCut        bool // the text limit was reached in the stored data; no more is added
 	// held is the cost of the blocks and table rows read but not yet
 	// added, since the last paragraph of the body ended; stop is set when
 	// it would not fit the text budget, and reading ends there.
@@ -735,10 +738,10 @@ func (r *reader) finish() {
 		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputRepaired, r.repaired)
 	}
 	if r.textCut || r.stop {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the text limit was reached; the document is cut off there")
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.TextLimitMessage("the document is cut off there"))
 	}
 	if r.decCut {
-		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, "the decoded data limit was reached; pictures or embedded objects past it have no data")
+		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, gofastcore.DecodeLimitMessage("pictures past it have no data, and embedded objects past it are listed and not read"))
 	}
 	if r.depthCut {
 		part.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, fmt.Sprintf("groups nested deeper than %d levels were not read", r.cfg.MaxGroupDepth))
@@ -784,8 +787,13 @@ func (r *reader) finish() {
 		// counted (core's README, input.external_reference).
 		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(r.external, ""))
 	}
-	if r.active > 0 {
-		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, fmt.Sprintf("%d fields or controls that run commands or programs; nothing was run", r.active))
+	// Worded by core, the same in every library: "1 DDE field; none of it
+	// is run".
+	if msg := gofastcore.ActiveContentMessage([]gofastcore.Active{
+		{N: r.dde, One: "DDE field", Many: "DDE fields"},
+		{N: r.activeX, One: "ActiveX control", Many: "ActiveX controls"},
+	}); msg != "" {
+		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}
 	part.Finish()
 	r.doc.Parts = append(r.doc.Parts, *part)
@@ -1015,7 +1023,7 @@ func (r *reader) storedPart() {
 		}
 		trailing = fmt.Sprintf("%d %s the end of the document", n, noun)
 	}
-	const storeCut = "the text limit was reached; the stored data is cut off there"
+	storeCut := gofastcore.TextLimitMessage("the stored data is cut off there")
 	warnDoc := func() {
 		if r.storeCut {
 			r.doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded, storeCut)

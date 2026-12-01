@@ -470,7 +470,7 @@ func (r *reader) endObject(o *object) {
 			}
 		}
 	case "objocx":
-		r.active++
+		r.activeX++
 	}
 	// The cut of a name is reported only where that name is the
 	// child's: a Package's label replaces both.

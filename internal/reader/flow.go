@@ -467,6 +467,23 @@ func (f *flow) emit(b gofastcore.Block) {
 			}
 			b.Level, b.Ordered, b.Attrs = 0, false, nil
 			b.MarkerInText()
+		case gofastcore.KindTable:
+			// A table in a header is one block of the header: its rows on
+			// lines and its cells parted by tabs, as it reads across the
+			// page (core's rule for authors 6, blocktext.Lines.AddTable),
+			// as go-fast-ooxml and go-fast-msbin write one. A cell
+			// declared hidden is a span of that text.
+			var lines blocktext.Lines
+			lines.AddTable(b.Table, b.DisplayWhole())
+			text, spans, display := lines.Finish()
+			if text == "" {
+				return
+			}
+			kind := gofastcore.KindHeader
+			if f.kind == flowFooter {
+				kind = gofastcore.KindFooter
+			}
+			b = gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: display}
 		}
 		f.r.furniture(f, b)
 	case flowBox:

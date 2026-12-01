@@ -860,3 +860,25 @@ func TestListNumbers(t *testing.T) {
 		t.Errorf("cell %q", got)
 	}
 }
+
+// TestHeaderTable checks that a table in a header is one header block,
+// its rows on lines and its cells separated by tabs (core's rule for
+// authors 6), as go-fast-ooxml and go-fast-msbin write one, with a hidden
+// cell a span.
+func TestHeaderTable(t *testing.T) {
+	src := wrap(`{\header \trowd\cellx3000\cellx6000\pard\intbl Left head\cell Right head\cell\row` +
+		`\trowd\cellx3000\cellx6000\pard\intbl {\v Draft}\cell Page 1\cell\row\pard Second line\par}\pard Body\par`)
+	doc := extract(t, src, nil)
+	bs := blocks(doc)
+	if len(bs) != 3 || bs[0].Kind != gofastcore.KindHeader || bs[0].Text != "Left head\tRight head\nDraft\tPage 1" ||
+		bs[1].Kind != gofastcore.KindHeader || bs[1].Text != "Second line" || bs[2].Text != "Body" {
+		t.Fatalf("got %s", dump(doc))
+	}
+	if len(bs[0].Spans) != 1 || bs[0].Text[bs[0].Spans[0].Start:bs[0].Spans[0].End] != "Draft" ||
+		bs[0].Spans[0].Display != gofastcore.DisplayHidden {
+		t.Errorf("spans %+v", bs[0].Spans)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Error(err)
+	}
+}

@@ -4,6 +4,14 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **A table in a header or footer is one header or footer block**
+  (audit R2; core's rule for authors 6): rows on lines, cells separated
+  by tabs, a hidden cell a span, by `blocktext.Lines.AddTable`, as
+  go-fast-ooxml and go-fast-msbin write one. It stayed a `table` block,
+  which the renderers do not leave out with the furniture. Corpus: 1 dev
+  and 73 bench files change, 428 tables becoming 149 header and footer
+  blocks (a header repeated by sections is given once). No held-out
+  file changes.
 - **Headers first, footers last, each text once** (audit R7), as
   go-fast-ooxml, go-fast-msbin and go-fast-odf give them: each
   `\header*` and `\footer*` group gave its blocks where it stood, so

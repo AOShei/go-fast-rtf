@@ -290,7 +290,8 @@ func (r *reader) endPict(p *pict) {
 		return
 	}
 	r.pictN++
-	img := &gofastcore.Image{ID: "pict-" + strconv.Itoa(r.pictN), MIME: pictMIME[p.format]}
+	// A picture in a HYPERLINK field's result is itself a link.
+	img := &gofastcore.Image{ID: "pict-" + strconv.Itoa(r.pictN), MIME: pictMIME[p.format], Href: r.linkHref()}
 	switch p.format {
 	case "png":
 		img.Width, img.Height = pngSize(p.data)

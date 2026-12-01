@@ -940,7 +940,11 @@ func (r *reader) hold(cost int) bool {
 
 // holdBlock is hold for a block.
 func (r *reader) holdBlock(b *gofastcore.Block) bool {
-	return r.hold(gofastcore.BlockCost + len(b.Text) + len(b.Marker))
+	cost := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
+	if b.Image != nil {
+		cost += len(b.Image.Href)
+	}
+	return r.hold(cost)
 }
 
 // add appends a finished block to the body part, taking its cost from the
@@ -952,6 +956,9 @@ func (r *reader) add(b gofastcore.Block) {
 	cost := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
 	for _, s := range b.Spans {
 		cost += len(s.Href)
+	}
+	if b.Image != nil {
+		cost += len(b.Image.Href) // a link target, as a span's
 	}
 	if t := b.Table; t != nil {
 		for _, row := range t.Rows {

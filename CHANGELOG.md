@@ -7,6 +7,13 @@ branch). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 
+- **`Image.Href`** (core v0.1.33): a picture in a `HYPERLINK` field's
+  result (`\pict`, `\shppict`, a shape's picture), which is itself the
+  link, carries the field's address (`#anchor` for `\l`), with or
+  without `Options.Spans`; through a field nested in the result too (an
+  `INCLUDEPICTURE` inside a `HYPERLINK`). `Markdown()` writes a link
+  around the image. The address counts against the text budget as other
+  link targets do.
 - **A shape's picture comes before the text of its text box** (core's
   rule for authors 10, v0.1.33), where it followed it; with `ImagesNone`
   the text stands where it would have followed. In a group of shapes,

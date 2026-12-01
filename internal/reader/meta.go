@@ -198,10 +198,28 @@ func (r *reader) metadata() {
 // Fields.
 
 type field struct {
-	instr   *strbuf
-	href    string
-	inInstr bool // the field is inside another field's instruction
-	parent  *field
+	instr    *strbuf
+	href     string
+	inInstr  bool // the field is inside another field's instruction
+	inResult bool // its result (\fldrslt) is being read
+	parent   *field
+}
+
+// linkHref is where what is being read links to when it is in the result
+// of a HYPERLINK field: the innermost field whose result is being read
+// that has an address. A field whose instruction is being read is not a
+// link there.
+func (r *reader) linkHref() string {
+	for i := len(r.fields) - 1; i >= 0; i-- {
+		f := r.fields[i]
+		if !f.inResult {
+			return ""
+		}
+		if f.href != "" {
+			return f.href
+		}
+	}
+	return ""
 }
 
 // maxFieldCode bounds the instruction of one field.

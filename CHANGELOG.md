@@ -14,7 +14,10 @@ v0.1.33 came between).
   font with `\fcharset254` or `\fcharset255`. Its bytes above 0x7F were
   U+FFFD, with `text.unmapped_glyphs` ("code page 850 was not decoded");
   a French text in 850 now reads "Français : été, là où naïve".
-  Johab (1361) stays not decoded. Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
+  Johab (1361) stays not decoded.
+- Over the corpus with spans on, against main: no file changes (70 dev,
+  24 held-out, 1,253 others): none declares code page 437 or 850 or holds
+  an equation. Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 

@@ -38,11 +38,14 @@ type flow struct {
 	curOpen bool
 	curSpan blocktext.Span
 
-	anchor    string
-	marker    *strbuf
-	pnLevel   int32
-	pnOrdered int8 // -1 bullet, 1 ordered, 0 not said
-	lastP     para
+	anchor string
+	marker *strbuf
+	// begun says the paragraph being read has text; verbatim, that its
+	// style made it code from its first character, kept as written.
+	begun, verbatim bool
+	pnLevel         int32
+	pnOrdered       int8 // -1 bullet, 1 ordered, 0 not said
+	lastP           para
 
 	del       []byte
 	delFull   bool  // the deletion reached maxDeletion; nothing more is kept
@@ -103,13 +106,48 @@ func (f *flow) add(c rune, g *group) {
 	if !f.curOpen && (h != 0 || st != 0 || href != "") {
 		f.curSpan, f.cur, f.curOpen = f.t.Open(sp), sp, true
 	}
-	// RTF writes its white space as it stands: the text is kept, cleaned
-	// and its ligatures written as letters by core's blocktext.
-	f.t.Flags = clean.Ligatures
+	if !f.begun {
+		f.begin(g.p)
+	}
 	f.t.AppendRune(c, blocktext.Keep)
 	if int64(f.t.Len()) > r.cfg.Text.Left() {
 		r.textCut = true
 	}
+}
+
+// begin starts the text of a paragraph with properties p. RTF writes its
+// white space as it stands: the text is kept, cleaned and its ligatures
+// written as letters by core's blocktext. A paragraph of the body in a
+// style that declares code (core's KindOfStyle), and that is not a
+// heading or a list item, is kept as written: its indentation, and its
+// ligatures, as go-fast-ooxml keeps code. In a table, a header, a note or
+// what is joined into one, it is text like any other.
+func (f *flow) begin(p para) {
+	f.begun = true
+	f.verbatim = false
+	if f.marker == nil && p.ls == 0 && tableLevel(p) == 0 && f.inBody() {
+		role, level := f.r.paraKind(p)
+		f.verbatim = role == roleCode && level == 0
+	}
+	f.t.Flags, f.t.KeepIndent = clean.Ligatures, false
+	if f.verbatim {
+		f.t.Flags, f.t.KeepIndent = clean.Verbatim, true
+	}
+}
+
+// inBody reports whether the blocks of the flow go to the body as blocks
+// of their own: the body's, and those of text boxes in it.
+func (f *flow) inBody() bool {
+	for g := f; g != nil; g = g.parent {
+		switch g.kind {
+		case flowBody:
+			return true
+		case flowBox:
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func styleOf(c *chr) gofastcore.Style {
@@ -204,8 +242,14 @@ func (f *flow) endParaAt(p para, level int) {
 		if text == "" && marker != "" {
 			text, marker = marker, ""
 		}
-		if text != "" {
+		switch {
+		case text != "":
 			f.emit(f.r.paraBlock(f, p, text, spans, hidden, marker, hasMarker))
+		case !hasMarker && f.inBody() && f.r.paraRule(p):
+			// An empty paragraph in a style named Horizontal Line: the
+			// style declares a break (core's KindOfStyle).
+			b := gofastcore.Block{Kind: gofastcore.KindThematicBreak, Origin: gofastcore.OriginNative}
+			f.emit(b)
 		}
 		for _, b := range f.after {
 			f.emit(b)
@@ -217,13 +261,31 @@ func (f *flow) endParaAt(p para, level int) {
 	f.after = f.after[:0]
 	f.anchor, f.marker = "", nil
 	f.pnLevel, f.pnOrdered = 0, 0
+	f.begun, f.verbatim = false, false
 }
 
-// paraBlock makes the block of a paragraph outside a table.
+// paraBlock makes the block of a paragraph outside a table. What its
+// style declares (core's KindOfStyle, as go-fast-ooxml and go-fast-msbin
+// read Word's styles) comes in their order: a title or a subtitle, then an
+// outline level, then a list, then a quote or code.
 func (r *reader) paraBlock(f *flow, p para, text string, spans []gofastcore.Span, hidden gofastcore.Display, marker string, hasMarker bool) gofastcore.Block {
 	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text, Spans: spans, Display: hidden}
 	b.Loc.Anchor = f.anchor
-	if lvl := r.headingLevel(p); lvl > 0 {
+	role, lvl := r.paraKind(p)
+	switch {
+	case f.verbatim:
+		// Read as code from its first character, kept as written.
+		b.Kind = gofastcore.KindCode
+		return b
+	case role == roleTitle:
+		b.Kind, b.Level = gofastcore.KindHeading, 1
+		b.Attrs = map[string]string{gofastcore.AttrStyle: gofastcore.StyleTitle}
+		return b
+	case role == roleSubtitle:
+		b.Kind, b.Level = gofastcore.KindHeading, 2
+		b.Attrs = map[string]string{gofastcore.AttrStyle: gofastcore.StyleSubtitle}
+		return b
+	case lvl > 0:
 		b.Kind, b.Marker = gofastcore.KindHeading, marker
 		if lvl > 6 {
 			b.Attrs = map[string]string{gofastcore.AttrLevel: strconv.Itoa(lvl)}
@@ -244,6 +306,13 @@ func (r *reader) paraBlock(f *flow, p para, text string, spans []gofastcore.Span
 		}
 		b.Level = uint8(level)
 		b.Ordered = r.ordered(p, f, marker)
+		return b
+	}
+	switch role {
+	case roleQuote:
+		b.Kind, b.Level = gofastcore.KindQuote, 1
+	case roleCode:
+		b.Kind = gofastcore.KindCode
 	}
 	return b
 }
@@ -269,41 +338,111 @@ func (r *reader) ordered(p para, f *flow, marker string) bool {
 	return unicode.IsDigit(c) || unicode.IsLetter(c) || c == '('
 }
 
-// headingLevel is the outline level of a paragraph, from 1, or 0 for
-// body text.
-func (r *reader) headingLevel(p para) int {
+// What a paragraph style declares by its name, as core's KindOfStyle reads
+// it.
+const (
+	roleNone uint8 = iota
+	roleTitle
+	roleSubtitle
+	roleQuote
+	roleCode
+	roleRule // a horizontal line
+)
+
+// paraRule reports whether a paragraph's style declares a horizontal line
+// and the paragraph is not a heading.
+func (r *reader) paraRule(p para) bool {
+	role, level := r.paraKind(p)
+	return role == roleRule && level == 0
+}
+
+// paraKind is what a paragraph's style declares, and its outline level
+// from 1 (0 for body text): the paragraph's own \outlinelevel, else its
+// style's.
+func (r *reader) paraKind(p para) (role uint8, level int) {
+	role, level = r.styleKind(p.style)
 	if p.outline >= 0 && p.outline < 9 {
-		return int(p.outline) + 1
+		level = int(p.outline) + 1
 	}
-	s := p.style
-	for range 16 {
+	return role, level
+}
+
+// styleKind is what the paragraph style num declares, followed through
+// \sbasedon: its kind (a title, a quote, code, ...), its own or that of
+// the first style it is based on that declares one; and its outline
+// level, from its own \outlinelevel, else a name "heading N", else the
+// style it is based on, as go-fast-ooxml reads a Word style. Each style
+// is worked out once.
+func (r *reader) styleKind(num int32) (role uint8, level int) {
+	var chain [16]*style
+	n := 0
+	for s := num; n < len(chain); n++ {
 		st, ok := r.styles[s]
 		if !ok || st.char {
-			return 0
+			break
 		}
-		if st.outline >= 0 && st.outline < 9 {
-			return int(st.outline) + 1
-		}
-		if n := headingName(st.name.String()); n > 0 {
-			return n
-		}
-		if st.basedOn < 0 || st.basedOn == s {
-			return 0
+		chain[n] = st
+		if st.kinded || st.basedOn < 0 || st.basedOn == s {
+			n++
+			break
 		}
 		s = st.basedOn
 	}
-	return 0
+	// From the base up: each style takes what its base declares where it
+	// declares nothing itself.
+	for i := n - 1; i >= 0; i-- {
+		st := chain[i]
+		if st.kinded {
+			continue
+		}
+		st.kinded = true
+		st.role, st.level = nameKind(st.name.String())
+		if st.outline >= 0 && st.outline < 9 {
+			st.level = int(st.outline) + 1
+		}
+		if i+1 < n {
+			base := chain[i+1]
+			if st.role == roleNone {
+				st.role = base.role
+			}
+			if st.level == 0 {
+				st.level = base.level
+			}
+		}
+	}
+	if n == 0 {
+		return roleNone, 0
+	}
+	return chain[0].role, chain[0].level
 }
 
-// headingName returns N for a style named "heading N".
-func headingName(name string) int {
-	name = strings.ToLower(strings.TrimSpace(strings.TrimSpace(name)))
-	name = strings.TrimSpace(strings.TrimSuffix(name, ";"))
-	rest, ok := strings.CutPrefix(name, "heading ")
-	if !ok || len(rest) != 1 || rest[0] < '1' || rest[0] > '9' {
-		return 0
+// nameKind reads a style's name with core's KindOfStyle. Word writes a
+// style's aliases after its name, separated by commas ("heading
+// 1,Chapter"), and ends the name with ";".
+func nameKind(name string) (role uint8, level int) {
+	name = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(name), ";"))
+	if i := strings.IndexByte(name, ','); i >= 0 {
+		name = name[:i]
 	}
-	return int(rest[0] - '0')
+	k, ok := gofastcore.KindOfStyle(name)
+	if !ok {
+		return roleNone, 0
+	}
+	switch {
+	case k.Style == gofastcore.StyleTitle:
+		return roleTitle, 0
+	case k.Style == gofastcore.StyleSubtitle:
+		return roleSubtitle, 0
+	case k.Kind == gofastcore.KindHeading:
+		return roleNone, int(k.Level)
+	case k.Kind == gofastcore.KindQuote:
+		return roleQuote, 0
+	case k.Kind == gofastcore.KindCode:
+		return roleCode, 0
+	case k.Kind == gofastcore.KindThematicBreak:
+		return roleRule, 0
+	}
+	return roleNone, 0
 }
 
 // emit hands a finished block to where the flow's blocks go.
@@ -311,7 +450,7 @@ func (f *flow) emit(b gofastcore.Block) {
 	switch f.kind {
 	case flowHeader, flowFooter:
 		switch b.Kind {
-		case gofastcore.KindParagraph, gofastcore.KindHeading, gofastcore.KindListItem:
+		case gofastcore.KindParagraph, gofastcore.KindHeading, gofastcore.KindListItem, gofastcore.KindQuote, gofastcore.KindCode:
 			b.Kind = gofastcore.KindHeader
 			if f.kind == flowFooter {
 				b.Kind = gofastcore.KindFooter
@@ -363,7 +502,7 @@ func (f *flow) merge() (text string, spans []gofastcore.Span, hidden gofastcore.
 	var lines blocktext.Lines
 	for _, b := range f.collected {
 		switch b.Kind {
-		case gofastcore.KindParagraph, gofastcore.KindHeading, gofastcore.KindListItem:
+		case gofastcore.KindParagraph, gofastcore.KindHeading, gofastcore.KindListItem, gofastcore.KindQuote, gofastcore.KindCode:
 			lines.Add(b.Marker, b.Text, b.Spans, b.DisplayWhole())
 		default:
 			rest = append(rest, b)

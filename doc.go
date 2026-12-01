@@ -13,9 +13,11 @@
 //	}
 //	fmt.Println(doc.Markdown())
 //
-// Headings come from \outlinelevel and from styles named "heading N" or with
-// an outline level; list items from \listtext and \pntext, whose text is the
-// marker, and \ls; tables from \trowd, \cell and \row, with merges; footnotes
+// Paragraph styles whose names declare a kind (core's KindOfStyle: Title,
+// Subtitle, Quote, code styles such as Plain Text) give headings, quotes
+// and code, as for .docx and .doc. Headings come from \outlinelevel and
+// from styles named "heading N" or with an outline level; list items from
+// \listtext and \pntext, whose text is the marker, and \ls; tables from \trowd, \cell and \row, with merges; footnotes
 // and endnotes are footnote blocks after their paragraph; comments, tracked
 // deletions and field instructions are note blocks; Word's horizontal line
 // (the shape property fHorizRule) is a thematic_break with Origin native.

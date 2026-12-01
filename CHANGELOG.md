@@ -4,6 +4,25 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Paragraph styles declare kinds through core's `KindOfStyle`**
+  (audit R5), the table go-fast-ooxml, go-fast-msbin and go-fast-odf
+  use: Title is a heading of level 1 with `Attrs["style"]` `title`,
+  Subtitle one of level 2 with `subtitle` (before an outline level, as
+  for .docx and .doc); Quote, Intense Quote, Quotations and Block Text
+  are `quote`; Preformatted Text, HTML Preformatted, Plain Text, Source
+  Code, Code and Macro Text are `code`, consecutive paragraphs of code
+  joined into one block, a line each, as ooxml and msbin join them, and
+  kept as written in the body (indentation, ligatures); an empty
+  paragraph in Horizontal Line is a `thematic_break`. A style takes the
+  kind of the style it is based on; Heading 10 is a heading (clamped to
+  6). Word's aliases after a comma (`heading 1,Chapter`) no longer hide
+  the name. Only "heading N" was read; these were paragraphs. Corpus:
+  1 dev file (9 paragraphs of a code style become 3 code blocks) and 38
+  bench files change: 31 titles, 3 subtitles, 41 quotes, 4 thematic
+  breaks; 1,225 paragraphs become 15 code blocks, 1,052 of them one
+  document set in Plain Text (as its .docx would give it). No held-out
+  file changes.
+
 - **Schema 0.3.** Documents say `schema_version` 0.3. Of core v0.2.0's
   changes, these bear on this library: the stored kind `generator` is
   gone (below); `-stored=generator` is now an error listing the kinds;

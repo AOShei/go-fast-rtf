@@ -142,8 +142,13 @@ type style struct {
 	name    *strbuf
 	outline int32
 	basedOn int32
-	char    bool // a character, section or table style, not a paragraph style
-	cs      bool // a character style
+	// What the style declares (styleKind), worked out once: kinded says
+	// it has been.
+	kinded bool
+	role   uint8
+	level  int
+	char   bool // a character, section or table style, not a paragraph style
+	cs     bool // a character style
 	// hidden is the style's \v, if it sets it (setsHidden).
 	setsHidden bool
 	hidden     bool
@@ -239,6 +244,11 @@ type reader struct {
 	// cuts are the fixed bounds of this library that left content out,
 	// each reported once, on the part that lost it.
 	cuts []capCut
+
+	// code builds the text of the run of code paragraphs that ends the
+	// body at block codeAt (joinCode).
+	code   strings.Builder
+	codeAt int
 
 	// metadata being read
 	info      map[string]*strbuf
@@ -990,11 +1000,47 @@ func (r *reader) add(b gofastcore.Block) {
 			cost += len(c.Href)
 		}
 	}
+	if r.joinCode(&b, cost) {
+		return
+	}
 	if !r.cfg.Text.Take(cost) {
 		r.textCut = true
 		return
 	}
 	r.part.Blocks = append(r.part.Blocks, b)
+}
+
+// joinCode makes a paragraph of code that follows one one block with it,
+// its text on a line of its own, as go-fast-ooxml and go-fast-msbin join
+// consecutive paragraphs of code. Paragraphs with something declared of
+// them stay blocks of their own. The text is built in r.code, so a run of
+// n paragraphs costs time in proportion to its length. It reports
+// whether b was joined (or, at the text limit, dropped).
+func (r *reader) joinCode(b *gofastcore.Block, cost int) bool {
+	n := len(r.part.Blocks)
+	if n == 0 || b.Kind != gofastcore.KindCode || b.Display != 0 {
+		return false
+	}
+	last := &r.part.Blocks[n-1]
+	if last.Kind != gofastcore.KindCode || last.Display != 0 {
+		return false
+	}
+	// The block's own cost but one line feed for its own.
+	if !r.cfg.Text.Take(cost - gofastcore.BlockCost + 1) {
+		r.textCut = true
+		return true
+	}
+	at := len(last.Text) + 1
+	if r.codeAt != n-1 || r.code.Len() != len(last.Text) {
+		r.code = strings.Builder{}
+		r.code.WriteString(last.Text)
+		r.codeAt = n - 1
+	}
+	r.code.WriteByte('\n')
+	r.code.WriteString(b.Text)
+	last.Text = r.code.String()
+	last.Spans = gofastcore.AppendSpansShifted(last.Spans, b.Spans, at)
+	return true
 }
 
 // addStored appends a block to the stored part. Stored data carries no

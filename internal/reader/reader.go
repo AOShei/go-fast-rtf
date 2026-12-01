@@ -303,6 +303,7 @@ func Read(ctx context.Context, src io.Reader, cfg Config) (*gofastcore.Document,
 		r.opts = &gofastcore.Options{}
 	}
 	r.body = &flow{r: r, kind: flowBody}
+	defer r.lex.Release()
 	if err := r.run(); err != nil {
 		return nil, err
 	}

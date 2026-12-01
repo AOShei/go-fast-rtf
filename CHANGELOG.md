@@ -4,6 +4,21 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Performance** (P-7), measured in user-space instructions in one
+  process over the 1,323 RTF files of the corpus's dev set, the bench
+  documents and the .msg bodies (held-out files are not timed), best of
+  three rounds, against the commit before; the output of every file,
+  held-out ones included, is byte for byte the same, with spans and
+  without:
+  - The lexer reads the input into a window of its own, from a pool,
+    and scans it by index, where it read byte by byte through a
+    `bufio.Reader` of 64 KiB made for each document (twice: the HTML
+    pass and the reading). A run of text is a slice of the window.
+    47.30 to 33.92 thousand million instructions (-28.3%), 489 to 306 MB
+    allocated (-37.6%). The old lexer is kept in the tests, and
+    `FuzzSameTokens` checks that the two give the same tokens, through
+    windows of three sizes and a reader that gives one byte at a time.
+
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same
   properties (officeart's `Linked`, `pihlShape`): a picture whose

@@ -63,6 +63,7 @@ var special = map[string]rune{
 // \fromhtml1.
 func Extract(ctx context.Context, src io.Reader, limit int64, maxDepth int) (Result, error) {
 	lex := token.New(src)
+	defer lex.Release()
 	res := Result{CodePage: 1252}
 	var stack []state
 	deep := 0 // groups being skipped past maxDepth

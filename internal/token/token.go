@@ -1,13 +1,14 @@
 // Package token splits an RTF stream into tokens: group delimiters,
 // control words, control symbols, runs of text, hexadecimal bytes (\'hh)
-// and binary data (\binN). It reads from a bufio.Reader and holds no more
-// than one token's worth of data, except for binary data, of which it keeps
-// only as much as its caller asks for.
+// and binary data (\binN). It reads the stream into a window of its own,
+// taken from a pool and handed back by Release, and holds no more than
+// that window, except for binary data, of which it keeps only as much as
+// its caller asks for.
 package token
 
 import (
-	"bufio"
 	"io"
+	"sync"
 )
 
 // Kind is the type of a token.
@@ -45,11 +46,23 @@ type Token struct {
 	BinLen   int64  // Bin: the length the file declared and that was read
 }
 
+// windowSize is the size of the window the input is read into. A run of
+// text is a token of its own up to maxText bytes, so the window holds at
+// least that much more than one byte kept back for unread.
+const windowSize = 32 << 10
+
+// windows are the windows of lexers that were released, so that a
+// document does not allocate one of its own.
+var windows = sync.Pool{New: func() any { b := make([]byte, windowSize); return &b }}
+
 // Lexer reads tokens.
 type Lexer struct {
-	r    *bufio.Reader
-	buf  []byte
-	name []byte
+	src io.Reader
+	win *[]byte // the window, from the pool
+	buf []byte  // *win
+	pos int     // the next byte to read in buf
+	end int     // the end of what buf holds
+	eof bool    // src has nothing more
 	// KeepBin is how many bytes of the data of the next \binN to keep in
 	// Token.Data; the rest is read and dropped. The caller sets it.
 	KeepBin int64
@@ -57,15 +70,35 @@ type Lexer struct {
 	Read int64
 	err  error
 	dash bool // a '-' read after a control word is the next text
+	name [maxName]byte
 }
 
-// New returns a lexer reading from r.
+// New returns a lexer reading from r. Release hands its window back when
+// it is no longer needed.
 func New(r io.Reader) *Lexer {
-	br, ok := r.(*bufio.Reader)
-	if !ok {
-		br = bufio.NewReaderSize(r, 64<<10)
+	return newSize(r, 0)
+}
+
+// newSize is New with a window of n bytes, for tests; 0 is windowSize.
+func newSize(r io.Reader, n int) *Lexer {
+	l := &Lexer{src: r}
+	if n == 0 {
+		l.win = windows.Get().(*[]byte)
+		l.buf = *l.win
+	} else {
+		l.buf = make([]byte, n)
 	}
-	return &Lexer{r: br, buf: make([]byte, 0, maxText), name: make([]byte, 0, maxName)}
+	return l
+}
+
+// Release hands the lexer's window back to the pool. The lexer is not
+// used after it, nor the Data of its last token.
+func (l *Lexer) Release() {
+	if l.win != nil {
+		windows.Put(l.win)
+		l.win = nil
+	}
+	l.buf, l.pos, l.end, l.eof = nil, 0, 0, true
 }
 
 // Err returns the read error that ended the stream, other than io.EOF.
@@ -76,58 +109,140 @@ func (l *Lexer) Err() error {
 	return l.err
 }
 
+// fill reads more of the input into the window, keeping the byte before
+// pos, which unread may give back. It reports whether there is a byte to
+// read.
+func (l *Lexer) fill() bool {
+	for l.pos >= l.end {
+		if l.eof || l.buf == nil {
+			return false
+		}
+		keep := 0
+		if l.pos > 0 {
+			l.buf[0] = l.buf[l.pos-1]
+			keep = 1
+		}
+		l.pos, l.end = keep, keep
+		l.read()
+	}
+	return true
+}
+
+// read reads once from the input into the window after end. A reader
+// that gives nothing a hundred times running ends the input, with
+// io.ErrNoProgress, as bufio.Reader ends it.
+func (l *Lexer) read() {
+	for range 100 {
+		n, err := l.src.Read(l.buf[l.end:])
+		l.end += n
+		if err != nil {
+			l.eof = true
+			if l.err == nil {
+				l.err = err
+			}
+			return
+		}
+		if n > 0 {
+			return
+		}
+	}
+	l.eof, l.err = true, io.ErrNoProgress
+}
+
+// more makes the window hold at least n bytes from pos, or what is left
+// of the input, keeping the byte before pos. n is at most the window's
+// size less one.
+func (l *Lexer) more(n int) {
+	if l.end-l.pos >= n || l.eof || l.buf == nil {
+		return
+	}
+	keep := 0
+	if l.pos > 0 {
+		keep = 1
+	}
+	copy(l.buf, l.buf[l.pos-keep:l.end])
+	l.end -= l.pos - keep
+	l.pos = keep
+	for l.end-l.pos < n && !l.eof {
+		l.read()
+	}
+}
+
 func (l *Lexer) readByte() (byte, bool) {
-	c, err := l.r.ReadByte()
-	if err != nil {
-		l.err = err
+	if l.pos >= l.end && !l.fill() {
 		return 0, false
 	}
+	c := l.buf[l.pos]
+	l.pos++
 	l.Read++
 	return c, true
 }
 
+// unread gives back the byte read last.
 func (l *Lexer) unread() {
-	if l.r.UnreadByte() == nil {
-		l.Read--
-	}
+	l.pos--
+	l.Read--
 }
 
 // Next returns the next token. At the end of the input it returns a token
 // of Kind EOF, and keeps doing so.
 func (l *Lexer) Next() Token {
 	for {
-		var c byte
+		start := l.pos
 		if l.dash {
-			l.dash, c = false, '-'
+			l.dash = false
+			// The '-' is the byte before pos, kept in the window: the run
+			// starts there.
+			start = l.pos - 1
 		} else {
-			var ok bool
-			if c, ok = l.readByte(); !ok {
+			if l.pos >= l.end && !l.fill() {
 				return Token{Kind: EOF}
 			}
-		}
-		switch c {
-		case '{':
-			return Token{Kind: Open}
-		case '}':
-			return Token{Kind: Close}
-		case '\\':
-			return l.control()
-		case '\r', '\n':
-			continue // line ends in RTF source mean nothing
-		}
-		l.buf = append(l.buf[:0], c)
-		for len(l.buf) < maxText {
-			c, ok := l.readByte()
-			if !ok {
-				break
+			c := l.buf[l.pos]
+			switch c {
+			case '{':
+				l.pos++
+				l.Read++
+				return Token{Kind: Open}
+			case '}':
+				l.pos++
+				l.Read++
+				return Token{Kind: Close}
+			case '\\':
+				l.pos++
+				l.Read++
+				return l.control()
+			case '\r', '\n':
+				l.pos++
+				l.Read++
+				continue // line ends in RTF source mean nothing
 			}
+			start = l.pos
+		}
+		// A run of text, up to maxText bytes: as much of it as is there
+		// is in the window, which is filled first so that a run is cut
+		// only at maxText or where the input ends.
+		have := l.pos - start // the '-' held back, if any
+		if l.end-l.pos < maxText-have && !l.eof {
+			// Moving the window keeps the byte before pos: the '-'.
+			l.more(maxText - have)
+			start = l.pos - have
+		}
+		i := l.pos
+		if have == 0 {
+			i++ // the first byte is text whatever it is
+		}
+		limit := min(l.end, start+maxText)
+		for i < limit {
+			c := l.buf[i]
 			if c == '{' || c == '}' || c == '\\' || c == '\r' || c == '\n' {
-				l.unread()
 				break
 			}
-			l.buf = append(l.buf, c)
+			i++
 		}
-		return Token{Kind: Text, Data: l.buf}
+		l.Read += int64(i - l.pos)
+		l.pos = i
+		return Token{Kind: Text, Data: l.buf[start:i]}
 	}
 }
 
@@ -178,7 +293,8 @@ func (l *Lexer) control() Token {
 		}
 		return Token{Kind: Symbol, Sym: c}
 	}
-	l.name = append(l.name[:0], c)
+	l.name[0] = c
+	n := 1
 	for {
 		c, ok = l.readByte()
 		if !ok {
@@ -187,11 +303,12 @@ func (l *Lexer) control() Token {
 		if !isLetter(c) {
 			break
 		}
-		if len(l.name) < maxName {
-			l.name = append(l.name, c)
+		if n < maxName {
+			l.name[n] = c
+			n++
 		}
 	}
-	t := Token{Kind: Word, Name: wordName(l.name)}
+	t := Token{Kind: Word, Name: wordName(l.name[:n])}
 	if !ok {
 		return t
 	}
@@ -205,8 +322,8 @@ func (l *Lexer) control() Token {
 			if ok2 {
 				l.unread()
 			}
-			// The '-' is text; the reader cannot take back two bytes, so
-			// it is held for the next token.
+			// The '-' is text, the byte before pos, kept in the window
+			// for the next token.
 			l.dash = true
 			return t
 		}
@@ -259,30 +376,29 @@ func (l *Lexer) bin(t Token) Token {
 	n := int64(max(t.Param, 0))
 	keep := min(n, max(l.KeepBin, 0))
 	out := Token{Kind: Bin}
+	read := int64(0)
 	if keep > 0 {
 		data := make([]byte, 0, min(keep, 1<<20))
 		for int64(len(data)) < keep {
-			c, ok := l.readByte()
-			if !ok {
+			if l.pos >= l.end && !l.fill() {
 				break
 			}
-			data = append(data, c)
+			take := min(int64(l.end-l.pos), keep-int64(len(data)))
+			data = append(data, l.buf[l.pos:l.pos+int(take)]...)
+			l.pos += int(take)
+			l.Read += take
 		}
 		out.Data = data
+		read = int64(len(data))
 	}
-	read := int64(len(out.Data))
-	if rest := n - read; rest > 0 && l.err == nil {
-		for rest > 0 {
-			step := int(min(rest, 1<<20))
-			d, err := l.r.Discard(step)
-			l.Read += int64(d)
-			read += int64(d)
-			rest -= int64(d)
-			if err != nil {
-				l.err = err
-				break
-			}
+	for rest := n - read; rest > 0; rest = n - read {
+		if l.pos >= l.end && !l.fill() {
+			break
 		}
+		take := min(int64(l.end-l.pos), rest)
+		l.pos += int(take)
+		l.Read += take
+		read += take
 	}
 	out.BinLen = read
 	return out

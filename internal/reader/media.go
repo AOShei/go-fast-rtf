@@ -38,40 +38,55 @@ func (r *reader) openShape(g *group) {
 	r.shape = s
 	g.onClose = func() {
 		r.shape = s.prev
-		for i := range s.boxed {
-			if s.hidden {
-				displayWhole(&s.boxed[i].b, gofastcore.DisplayHidden)
-			}
-			if s.prev != nil {
-				// A shape in a group: the group may be hidden too.
-				s.prev.boxed = append(s.prev.boxed, s.boxed[i])
-			} else if p := s.boxed[i].parent; p != nil {
-				p.after = append(p.after, s.boxed[i].b)
-			} else {
-				r.add(s.boxed[i].b)
-			}
-		}
 		if s.hrule {
 			// Word's horizontal line declares a break; its picture is
 			// only how the line is drawn.
 			s.images = []gofastcore.Block{{Kind: gofastcore.KindThematicBreak}}
 		}
 		top := r.top()
+		// The shape's picture comes before the text of its text box
+		// (core's rule for authors 10), as the shape's content reads.
+		out := make([]boxed, 0, len(s.images)+len(s.boxed))
 		altUsed := false
 		for _, b := range s.images {
 			if b.Kind == gofastcore.KindImage && b.Text == "" && s.alt != "" {
 				b.Text = s.alt
 				altUsed = true
 			}
+			r.holdBlock(&b)
+			out = append(out, boxed{parent: top.flow, b: b})
+		}
+		out = append(out, s.boxed...)
+		box := top.flow
+		for i := range out {
 			if s.hidden {
-				displayWhole(&b, gofastcore.DisplayHidden)
+				displayWhole(&out[i].b, gofastcore.DisplayHidden)
 			}
-			r.deliver(top.flow, b)
+			switch {
+			case s.prev != nil && box != nil && box.kind == flowBox && box.shape == s.prev:
+				// A shape in another shape's text box: its blocks are
+				// that text's, after the paragraph the shape stands in.
+				box.after = append(box.after, out[i].b)
+			case s.prev != nil:
+				// A shape in a group: the group may be hidden too.
+				s.prev.boxed = append(s.prev.boxed, out[i])
+			case out[i].parent != nil:
+				out[i].parent.after = append(out[i].parent.after, out[i].b)
+			default:
+				r.add(out[i].b)
+			}
 		}
 		if altUsed {
 			r.cutBuf(atBody, altCut, s.altBuf)
 		}
 	}
+}
+
+// inShapeBox reports whether what is being read is in the text box of the
+// shape being read, which holds its pictures as it holds its text.
+func (r *reader) inShapeBox() bool {
+	f := r.top().flow
+	return r.shape != nil && f != nil && f.kind == flowBox && f.shape == r.shape
 }
 
 // altCut is what a cut wzDescription is reported as.
@@ -262,7 +277,7 @@ var pictMIME = map[string]string{
 func (r *reader) endPict(p *pict) {
 	if p.hrule {
 		b := gofastcore.Block{Kind: gofastcore.KindThematicBreak}
-		if r.shape != nil {
+		if r.shape != nil && !r.inShapeBox() {
 			r.holdBlock(&b)
 			r.shape.images = append(r.shape.images, b)
 			return
@@ -275,7 +290,8 @@ func (r *reader) endPict(p *pict) {
 		return
 	}
 	r.pictN++
-	img := &gofastcore.Image{ID: "pict-" + strconv.Itoa(r.pictN), MIME: pictMIME[p.format]}
+	// A picture in a HYPERLINK field's result is itself a link.
+	img := &gofastcore.Image{ID: "pict-" + strconv.Itoa(r.pictN), MIME: pictMIME[p.format], Href: r.linkHref()}
 	switch p.format {
 	case "png":
 		img.Width, img.Height = pngSize(p.data)
@@ -306,7 +322,7 @@ func (r *reader) endPict(p *pict) {
 	if b.Text != "" {
 		r.cutBuf(atBody, altCut, p.altBuf)
 	}
-	if r.shape != nil {
+	if r.shape != nil && !r.inShapeBox() {
 		r.holdBlock(&b)
 		r.shape.images = append(r.shape.images, b)
 		return
@@ -447,6 +463,12 @@ func (r *reader) endObject(o *object) {
 	switch o.kind {
 	case "objlink", "objautlink":
 		r.external++
+		// The fields whose results show it are one place with it.
+		for _, f := range r.fields {
+			if f.inResult {
+				f.linked = true
+			}
+		}
 	case "objocx":
 		r.active++
 	}

@@ -2,8 +2,50 @@
 
 ## Unreleased
 
-Pins go-fast-core v0.1.32 (after v0.1.31).
+Pins go-fast-core v0.1.33 (after v0.1.31, the release's; v0.1.32 came
+between). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
+and rule 10 bear on this library (below); a table's header rows could
+already be all its rows.
 
+- **A `LINK` field and the linked object it shows count once** in
+  `input.external_reference` (core's counting rule: a field together with
+  the linked object it shows is one place), as go-fast-msbin and
+  go-fast-ooxml count them; they counted twice. An object linked outside
+  a `LINK` field, and a `LINK` field without one, count once each, as
+  before.
+- **`Image.Href`** (core v0.1.33): a picture in a `HYPERLINK` field's
+  result (`\pict`, `\shppict`, a shape's picture), which is itself the
+  link, carries the field's address (`#anchor` for `\l`), with or
+  without `Options.Spans`; through a field nested in the result too (an
+  `INCLUDEPICTURE` inside a `HYPERLINK`). `Markdown()` writes a link
+  around the image. The address counts against the text budget as other
+  link targets do.
+- **A shape's picture comes before the text of its text box** (core's
+  rule for authors 10, v0.1.33), where it followed it; with `ImagesNone`
+  the text stands where it would have followed. In a group of shapes,
+  each shape's picture stands with its own text (they came all pictures
+  first, then all texts), and a hidden group's `fHidden` now reaches its
+  shapes' pictures, as it reached their text.
+- **A shape in another shape's text box keeps its text.** Its blocks
+  were handed to the outer text box after that box had ended, and were
+  lost without a warning; they now follow the paragraph of the box the
+  shape stands in, as a picture there does, and the outer shape's
+  `fHidden` reaches them. **A picture in a text box** stands after its
+  own paragraph of the box, where it followed all of the box's text.
+- **`input.external_reference` is worded by core's
+  `ExternalReferenceMessage`**, as in every go-fast library: "2
+  references to files or addresses outside the document; nothing was
+  fetched", where this library wrote "2, not counting hyperlinks; nothing
+  was fetched". The number does not change.
+- Over the corpus with spans on and off, against main before these
+  changes: 69 dev files of 70 and all 24 held-out files give the same
+  output; one dev file changes only in the wording of
+  `input.external_reference`. Of 1,253 other RTF files (bench documents
+  and RTF bodies taken from .msg files), six change in that wording
+  alone, with the same numbers, and two of those also give `Image.Href`:
+  9 of 13 pictures in one, 1 of 1 in the other. Nothing else changes:
+  no file has a `LINK` field showing a linked object, and the order of
+  shapes' pictures and text boxes changes in none.
 - **Field types are read by core's `fieldcode`** (`Type`, `KindOf`), as
   go-fast-msbin reads them in a .doc file and go-fast-ooxml in a .docx
   file, so the same document raises the same `input.external_reference`

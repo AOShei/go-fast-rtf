@@ -778,7 +778,9 @@ func (r *reader) finish() {
 		part.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputUnreadContent, "content this version does not read: "+strings.Join(names, ", "))
 	}
 	if r.external > 0 {
-		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, fmt.Sprintf("%d, not counting hyperlinks; nothing was fetched", r.external))
+		// Worded by core, the same in every library; hyperlinks are not
+		// counted (core's README, input.external_reference).
+		r.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputExternalReference, gofastcore.ExternalReferenceMessage(r.external, ""))
 	}
 	if r.active > 0 {
 		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, fmt.Sprintf("%d fields or controls that run commands or programs; nothing was run", r.active))
@@ -938,7 +940,11 @@ func (r *reader) hold(cost int) bool {
 
 // holdBlock is hold for a block.
 func (r *reader) holdBlock(b *gofastcore.Block) bool {
-	return r.hold(gofastcore.BlockCost + len(b.Text) + len(b.Marker))
+	cost := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
+	if b.Image != nil {
+		cost += len(b.Image.Href)
+	}
+	return r.hold(cost)
 }
 
 // add appends a finished block to the body part, taking its cost from the
@@ -950,6 +956,9 @@ func (r *reader) add(b gofastcore.Block) {
 	cost := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
 	for _, s := range b.Spans {
 		cost += len(s.Href)
+	}
+	if b.Image != nil {
+		cost += len(b.Image.Href) // a link target, as a span's
 	}
 	if t := b.Table; t != nil {
 		for _, row := range t.Rows {

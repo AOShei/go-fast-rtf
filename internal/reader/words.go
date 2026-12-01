@@ -378,6 +378,8 @@ func (r *reader) word(t token.Token) {
 	case "fldrslt":
 		if n := len(r.fields); n > 0 {
 			fl := r.fields[n-1]
+			fl.inResult = true
+			g.onClose = func() { fl.inResult = false }
 			if fl.inInstr {
 				g.buf = newBuf(0)
 			} else if r.opts.Spans && fl.href != "" {

@@ -83,3 +83,126 @@ func TestNestedFieldNote(t *testing.T) {
 		t.Errorf("text %q", got)
 	}
 }
+
+// TestExternalReferenceMessage checks that input.external_reference is
+// worded by core's ExternalReferenceMessage, as in every library.
+func TestExternalReferenceMessage(t *testing.T) {
+	field := func(instr string) string { return `{\field{\*\fldinst ` + instr + `}{\fldrslt r}}` }
+	for _, c := range []struct {
+		body string
+		want string
+	}{
+		{field(`INCLUDETEXT "a.doc"`), "1 reference to a file or address outside the document; nothing was fetched"},
+		{field(`INCLUDETEXT "a.doc"`) + field(`INCLUDEPICTURE "b.png"`) + field(`INCLUDETEXT "a.doc"`),
+			"3 references to files or addresses outside the document; nothing was fetched"},
+	} {
+		doc := extract(t, wrap(`\pard A `+c.body+`\par`), nil)
+		var got []string
+		for _, w := range doc.Warnings {
+			if w.Code == gofastcore.WarnInputExternalReference {
+				got = append(got, w.Message)
+			}
+		}
+		if len(got) != 1 || got[0] != c.want || got[0] != gofastcore.ExternalReferenceMessage(len(strings.Split(c.body, `\field`))-1, "") {
+			t.Errorf("messages %q, want %q", got, c.want)
+		}
+	}
+}
+
+// TestImageHref checks that a picture in a HYPERLINK field's result, inline
+// (\pict, \shppict) or a shape's, links where the field links
+// (Image.Href), with or without Spans, and that a picture outside one does
+// not.
+func TestImageHref(t *testing.T) {
+	pict := `{\pict\pngblip 89504e47}`
+	link := func(instr, result string) string {
+		return `{\field{\*\fldinst HYPERLINK ` + instr + `}{\fldrslt ` + result + `}}`
+	}
+	for _, c := range []struct {
+		name, body string
+		want       []string // the Href of each image, in order
+	}{
+		{"inline picture", link(`"https://example.com/a"`, pict), []string{"https://example.com/a"}},
+		{"shppict", link(`"https://example.com/b"`, `{\*\shppict`+pict+`}{\nonshppict{\pict\wmetafile8 0100}}`), []string{"https://example.com/b"}},
+		{"shape picture", link(`"https://example.com/c"`, `{\shp{\*\shpinst{\sp{\sn pib}{\sv `+pict+`}}}}`), []string{"https://example.com/c"}},
+		{"place in the document", link(`\\l "Top"`, pict), []string{"#Top"}},
+		{"through INCLUDEPICTURE", link(`"https://example.com/d"`, `{\field{\*\fldinst INCLUDEPICTURE "a.png"}{\fldrslt `+pict+`}}`), []string{"https://example.com/d"}},
+		{"text and picture", link(`"https://example.com/e"`, `Click `+pict), []string{"https://example.com/e"}},
+		{"outside the field", link(`"https://example.com/f"`, `text`) + pict, []string{""}},
+		{"in the instruction", `{\field{\*\fldinst HYPERLINK "https://example.com/g" ` + pict + `}{\fldrslt x}}`, []string{""}},
+		{"other field", `{\field{\*\fldinst INCLUDEPICTURE "a.png"}{\fldrslt ` + pict + `}}`, []string{""}},
+	} {
+		for _, spans := range []bool{false, true} {
+			doc := extract(t, wrap(`\pard A `+c.body+`\par`), &gofastcore.Options{Spans: spans})
+			var got []string
+			for _, b := range doc.AllBlocks() {
+				if b.Kind == gofastcore.KindImage {
+					got = append(got, b.Image.Href)
+				}
+			}
+			if strings.Join(got, "|") != strings.Join(c.want, "|") {
+				t.Errorf("%s (spans %v): hrefs %q, want %q\n%s", c.name, spans, got, c.want, dump(doc))
+			}
+		}
+	}
+}
+
+// TestImageHrefMarkdown checks that Markdown writes a linked picture as a
+// link around the image.
+func TestImageHrefMarkdown(t *testing.T) {
+	doc := extract(t, wrap(`\pard {\field{\*\fldinst HYPERLINK "https://example.com/"}{\fldrslt {\pict\pngblip 89504e47}}}\par`), nil)
+	if md := doc.Markdown(); !strings.HasPrefix(md, "[![](pict-1)](<https://example.com/>)") {
+		t.Errorf("markdown %q", md)
+	}
+}
+
+// TestImageHrefBudget checks that a picture's link counts against the
+// text budget as other link targets do.
+func TestImageHrefBudget(t *testing.T) {
+	href := `"https://example.com/` + strings.Repeat("x", 4000) + `"`
+	one := `\pard {\field{\*\fldinst HYPERLINK ` + href + `}{\fldrslt {\pict\pngblip 89504e47}}}\par`
+	doc := extract(t, wrap(strings.Repeat(one, 100)), &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: 64 << 10}})
+	n := 0
+	for _, b := range doc.AllBlocks() {
+		if b.Kind == gofastcore.KindImage {
+			n++
+		}
+	}
+	// 64 KB holds 500 images without their links and 15 with them.
+	if n == 0 || n > 16 || !doc.Parts[0].Has(gofastcore.WarnLimitExceeded) {
+		t.Errorf("%d images under a 64 KB budget, warnings %+v", n, doc.Parts[0].Warnings)
+	}
+}
+
+// TestLinkFieldWithObject checks core's counting rule: a LINK field
+// together with the linked object it shows is one place, as go-fast-msbin
+// and go-fast-ooxml count it; either alone is one, and an embedded object
+// does not change the field's count.
+func TestLinkFieldWithObject(t *testing.T) {
+	obj := func(kind string) string {
+		return `{\object\` + kind + `\objw100\objh100{\*\objclass Excel.Sheet.8}{\result 42}}`
+	}
+	link := func(result string) string {
+		return `{\field{\*\fldinst LINK Excel.Sheet.8 "C:\\\\a.xls" "Sheet1!R1C1" \\a \\f 0}{\fldrslt ` + result + `}}`
+	}
+	for _, c := range []struct {
+		name string
+		body string
+		ext  int
+	}{
+		{"LINK and linked object", link(obj("objlink")), 1},
+		{"LINK and automatic link", link(obj("objautlink")), 1},
+		{"two of them", link(obj("objlink")) + link(obj("objautlink")), 2},
+		{"LINK alone", link("42"), 1},
+		{"linked object alone", obj("objlink"), 1},
+		{"LINK and embedded object", link(obj("objemb")), 1},
+		{"object after the field", link("42") + obj("objlink"), 2},
+		{"INCLUDETEXT and linked object", `{\field{\*\fldinst INCLUDETEXT "a.doc"}{\fldrslt ` + obj("objlink") + `}}`, 2},
+		{"LINK nested in a result", `{\field{\*\fldinst IF 1 = 1}{\fldrslt ` + link(obj("objlink")) + `}}`, 1},
+	} {
+		doc := extract(t, wrap(`\pard A `+c.body+`\par`), nil)
+		if ext, _ := fieldCounts(t, doc); ext != c.ext {
+			t.Errorf("%s: external %d, want %d\n%s", c.name, ext, c.ext, dump(doc))
+		}
+	}
+}

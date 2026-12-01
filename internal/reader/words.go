@@ -728,11 +728,13 @@ func (st *style) set(prop uint8, on bool) {
 }
 
 // applyStyle gives c the character formatting that style num sets, or
-// that a style it is based on sets, the base first: hidden text (\v), and
-// bold, italic, underline, strikethrough and the vertical position, which
-// are given as spans as if set on the run, as go-fast-msbin gives a Word
-// style's. A paragraph style (\sN) and a character style (\csN) are in
-// two tables.
+// that a style it is based on sets, the base first. A character style
+// (\csN) gives hidden text (\v), and bold, italic, underline,
+// strikethrough and the vertical position, which are spans as if set on
+// the run, as go-fast-ooxml gives a run's character style. A paragraph
+// style (\sN) gives hidden text only: the rest of its formatting
+// describes the whole paragraph and is not inline. The two kinds of
+// style are in two tables.
 func (r *reader) applyStyle(c *chr, num int32, char bool) {
 	table := r.styles
 	if char {
@@ -757,7 +759,15 @@ func (r *reader) applyStyle(c *chr, num int32, char bool) {
 		if st == nil {
 			continue
 		}
-		c.apply(st)
+		if char {
+			c.apply(st)
+		} else if st.has&propHidden != 0 {
+			// A paragraph style's formatting describes the whole
+			// paragraph and is not given as spans, as go-fast-ooxml and
+			// go-fast-msbin give a Word style's; only what it declares
+			// of the display, hidden text, applies to the run.
+			c.hidden = st.on&propHidden != 0
+		}
 	}
 }
 

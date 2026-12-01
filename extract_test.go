@@ -946,3 +946,24 @@ func TestWordArtPicture(t *testing.T) {
 		}
 	}
 }
+
+// TestEmptyListItem checks that an empty paragraph gives no block, a list
+// item with its \listtext or \pntext too, as go-fast-ooxml and
+// go-fast-msbin give none for an empty numbered paragraph; it still
+// counts in its list. In a table cell the label stays the cell's text:
+// a numbered column is numbers only.
+func TestEmptyListItem(t *testing.T) {
+	src := `{\rtf1\ansi{\*\listtable{\list{\listlevel\levelnfc0\levelstartat1{\leveltext\'02\'00.;}}\listid1}}` +
+		`{\*\listoverridetable{\listoverride\listid1\listoverridecount0\ls1}}` +
+		`\pard\ls1{\listtext 1.\tab}One\par` +
+		`\pard\ls1{\listtext 2.\tab}\par` +
+		`\pard{\pntext\'b7\tab}{\*\pn\pnlvlblt{\pntxtb\'b7}}\par` +
+		`\pard\ls1 Three\par` +
+		`\trowd\cellx3000\cellx6000\pard\intbl\ls1{\listtext 4.\tab}\cell\pard\intbl x\cell\row}`
+	doc := extract(t, src, nil)
+	bs := blocks(doc)
+	if len(bs) != 3 || bs[0].Text != "One" || bs[1].Text != "Three" || bs[1].Marker != "3." ||
+		bs[2].Table == nil || bs[2].Table.Rows[0][0] != "4." || bs[2].Table.Rows[0][1] != "x" {
+		t.Fatalf("got %s", dump(doc))
+	}
+}

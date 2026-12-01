@@ -537,6 +537,42 @@ func TestTextBox(t *testing.T) {
 	}
 }
 
+// TestShapeInTextBox checks what a shape's text box holds: a shape in it
+// gives its blocks after the paragraph it stands in, as a picture does,
+// where its text was lost; a picture in it stands among the box's text,
+// where it followed all of it; and the outer shape's fHidden reaches
+// both.
+func TestShapeInTextBox(t *testing.T) {
+	kinds := func(src string) string {
+		doc := extract(t, wrap(src), nil)
+		var got []string
+		for _, b := range blocks(doc) {
+			s := b.Kind.String() + ":" + b.Text
+			if b.Display != 0 {
+				s += "(" + b.Display.String() + ")"
+			}
+			got = append(got, s)
+		}
+		return strings.Join(got, " ")
+	}
+	pict := `{\pict\pngblip 89504e47}`
+	for _, c := range []struct{ name, src, want string }{
+		{"shape in a text box",
+			`\pard Before{\shp{\*\shpinst{\shptxt Outer\par{\shp{\*\shpinst{\shptxt Inner\par}}}Outer end\par}}}\par After\par`,
+			"paragraph:Before paragraph:Outer paragraph:Outer end paragraph:Inner paragraph:After"},
+		{"picture in a text box",
+			`\pard Before{\shp{\*\shpinst{\shptxt One\par` + pict + `\par Two\par}}}\par After\par`,
+			"paragraph:Before paragraph:One image: paragraph:Two paragraph:After"},
+		{"hidden outer shape",
+			`\pard X{\shp{\*\shpinst{\sp{\sn fHidden}{\sv 1}}{\shptxt Outer\par{\shp{\*\shpinst{\shptxt Inner\par}}}` + pict + `\par}}}\par`,
+			"paragraph:X paragraph:Outer(hidden) paragraph:Inner(hidden) image:(hidden)"},
+	} {
+		if got := kinds(c.src); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+}
+
 // TestDrawingObjectTextBox checks the text box of a Word 6/95 drawing
 // object (\do with \dptxbxtext), which older files have instead of \shp.
 func TestDrawingObjectTextBox(t *testing.T) {

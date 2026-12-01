@@ -7,6 +7,12 @@ branch). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 
+- **A shape in another shape's text box keeps its text.** Its blocks
+  were handed to the outer text box after that box had ended, and were
+  lost without a warning; they now follow the paragraph of the box the
+  shape stands in, as a picture there does, and the outer shape's
+  `fHidden` reaches them. **A picture in a text box** stands after its
+  own paragraph of the box, where it followed all of the box's text.
 - **`input.external_reference` is worded by core's
   `ExternalReferenceMessage`**, as in every go-fast library: "2
   references to files or addresses outside the document; nothing was

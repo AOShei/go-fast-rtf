@@ -18,6 +18,10 @@ Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
     allocated (-37.6%). The old lexer is kept in the tests, and
     `FuzzSameTokens` checks that the two give the same tokens, through
     windows of three sizes and a reader that gives one byte at a time.
+  - The control words that stand for a character (`\emdash`, `\tab`,
+    `\line`, ...) are found by a switch where a map was looked up for
+    every control word: 33.95 to 32.66 thousand million instructions
+    (-3.8%).
 
 - **Linked pictures are counted, and a shape's hyperlink is its
   picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same

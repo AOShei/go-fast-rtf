@@ -38,11 +38,49 @@ var infoItems = map[string]bool{
 	"hlinkbase": true,
 }
 
-var specialChars = map[string]rune{
-	"emdash": 0x2014, "endash": 0x2013, "bullet": 0x2022, "lquote": 0x2018, "rquote": 0x2019,
-	"ldblquote": 0x201C, "rdblquote": 0x201D, "emspace": 0x2003, "enspace": 0x2002,
-	"qmspace": 0x2005, "zwj": 0x200D, "zwnj": 0x200C, "ltrmark": 0x200E, "rtlmark": 0x200F,
-	"zwbo": 0x200B, "zwnbo": 0xFEFF, "line": '\n', "softline": '\n', "lbr": '\n', "tab": '\t',
+// specialChar returns the character a control word stands for, if it
+// stands for one. A switch, where a map was: it is asked of every control
+// word, and most are none of these.
+func specialChar(name string) (rune, bool) {
+	switch name {
+	case "emdash":
+		return 0x2014, true
+	case "endash":
+		return 0x2013, true
+	case "bullet":
+		return 0x2022, true
+	case "lquote":
+		return 0x2018, true
+	case "rquote":
+		return 0x2019, true
+	case "ldblquote":
+		return 0x201C, true
+	case "rdblquote":
+		return 0x201D, true
+	case "emspace":
+		return 0x2003, true
+	case "enspace":
+		return 0x2002, true
+	case "qmspace":
+		return 0x2005, true
+	case "zwj":
+		return 0x200D, true
+	case "zwnj":
+		return 0x200C, true
+	case "ltrmark":
+		return 0x200E, true
+	case "rtlmark":
+		return 0x200F, true
+	case "zwbo":
+		return 0x200B, true
+	case "zwnbo":
+		return 0xFEFF, true
+	case "line", "softline", "lbr":
+		return '\n', true
+	case "tab":
+		return '\t', true
+	}
+	return 0, false
 }
 
 // word reads a control word.
@@ -66,7 +104,7 @@ func (r *reader) word(t token.Token) {
 	}
 	on := !has || v != 0
 
-	if c, ok := specialChars[name]; ok {
+	if c, ok := specialChar(name); ok {
 		if c == '\n' && g.buf == nil && g.flow == nil {
 			return
 		}

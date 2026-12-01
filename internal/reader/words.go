@@ -5,6 +5,7 @@ import (
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/charset"
+	"github.com/AOShei/go-fast-core/clean"
 	"github.com/AOShei/go-fast-rtf/internal/token"
 )
 
@@ -22,6 +23,7 @@ var knownStar = map[string]bool{
 	"footnote": true, "header": true, "footer": true,
 	"formfield": true, "ffname": true, "ffl": true,
 	"do": true, // a drawing object: its \dptxbxtext is read
+	"hl": true, // a hyperlink of a shape's property (pihlShape)
 }
 
 // unreadStar names the skipped destinations that hold content a reader
@@ -83,7 +85,15 @@ func (r *reader) word(t token.Token) {
 			return
 		}
 	case dListTable, dListOverrideTable:
-		r.listWord(g, name, v)
+		r.listWord(g, name, v, has)
+		return
+	case dLevelText:
+		switch name {
+		case "u":
+			r.unicode(v)
+		case "uc":
+			g.uc = max(v, 0)
+		}
 		return
 	case dDate:
 		if r.date != nil {
@@ -201,6 +211,12 @@ func (r *reader) word(t token.Token) {
 		g.c.font = r.deff
 	case "par":
 		r.par(g)
+	case "facingp":
+		g.facingp = on
+	case "titlepg":
+		g.titlepg = on
+	case "sectd":
+		g.titlepg = false
 	case "sect", "page", "column":
 		if g.flow != nil && g.buf == nil && g.dest == dBody {
 			if g.flow.t.Len() > 0 {
@@ -351,6 +367,16 @@ func (r *reader) word(t token.Token) {
 			kind = flowFooter
 		}
 		f := &flow{r: r, kind: kind}
+		// A header of left pages shows only with \facingp, one of the
+		// first page only with \titlepg in its section: otherwise the
+		// document's settings switch it off, as go-fast-ooxml and
+		// go-fast-msbin read Word's.
+		switch name[len(name)-1] {
+		case 'l':
+			f.off = !g.facingp
+		case 'f':
+			f.off = !g.titlepg
+		}
 		g.flow, g.buf, g.dest, g.p = f, nil, dBody, defaultPara()
 		g.onClose = f.end
 	case "bkmkstart":
@@ -393,10 +419,30 @@ func (r *reader) word(t token.Token) {
 	case "shpinst", "shppict", "ud", "result":
 	case "shptxt", "dptxbxtext": // \dptxbxtext: the text box of a Word 6/95 drawing object
 		f := &flow{r: r, kind: flowBox, parent: g.flow, shape: r.shape}
+		if r.shape != nil {
+			r.shape.textBox = true
+		}
 		g.flow, g.buf, g.dest, g.p = f, nil, dBody, defaultPara()
 		g.onClose = f.end
 	case "sp":
 		r.openSp(g)
+	case "hl":
+		if r.sp == nil {
+			r.skipGroup()
+			break
+		}
+		r.sp.hl = &hlink{src: newBuf(clean.MaxAddress), loc: newBuf(clean.MaxAddress)}
+		g.dest, g.buf = dWords, nil
+	case "hlsrc", "hlloc", "hlfr":
+		g.buf, g.dest = newBuf(0), dBody
+		if sp := r.sp; sp != nil && sp.hl != nil {
+			switch name {
+			case "hlsrc":
+				g.buf = sp.hl.src
+			case "hlloc":
+				g.buf = sp.hl.loc
+			}
+		}
 	case "sn", "sv":
 		if r.sp != nil {
 			g.buf = r.sp.name
@@ -466,6 +512,37 @@ func (r *reader) word(t token.Token) {
 	}
 }
 
+// apply gives c what style st sets.
+func (c *chr) apply(st *style) {
+	if st.has == 0 && st.vert == vertUnset {
+		return
+	}
+	is := func(prop uint8) bool { return st.on&prop != 0 }
+	if st.has&propHidden != 0 {
+		c.hidden = is(propHidden)
+	}
+	if st.has&propBold != 0 {
+		c.bold = is(propBold)
+	}
+	if st.has&propItalic != 0 {
+		c.italic = is(propItalic)
+	}
+	if st.has&propUnderline != 0 {
+		c.ul = is(propUnderline)
+	}
+	if st.has&propStrike != 0 {
+		c.strike = is(propStrike)
+	}
+	switch st.vert {
+	case vertBaseline:
+		c.sup, c.sub = false, false
+	case vertSuper:
+		c.sup, c.sub = true, false
+	case vertSub:
+		c.sup, c.sub = false, true
+	}
+}
+
 // maxChoices bounds the choices of one drop-down form field.
 const maxChoices = 1024
 
@@ -522,7 +599,9 @@ func numberFormat(s string) string {
 func (r *reader) fontWord(name string, v int32) {
 	switch name {
 	case "f":
+		r.fontNamed()
 		r.curFont = v
+		r.fontName = r.fontName[:0]
 		if _, ok := r.fonts[v]; !ok {
 			if len(r.fonts) < maxDefs {
 				r.fonts[v] = font{}
@@ -562,14 +641,60 @@ func (r *reader) styleWord(g *group, name string, v int32, has bool) bool {
 	case "sbasedon":
 		st.basedOn = v
 	case "v":
-		st.setsHidden, st.hidden = true, on
+		st.set(propHidden, on)
+	case "b":
+		st.set(propBold, on)
+	case "i":
+		st.set(propItalic, on)
+	case "ul", "uld", "uldash", "uldashd", "uldashdd", "uldb", "ulhwave", "ulldash", "ulth", "ulthd", "ulthdash", "ulthdashd", "ulthdashdd", "ulthldash", "ululdbwave", "ulw", "ulwave":
+		st.set(propUnderline, on)
+	case "ulnone":
+		st.set(propUnderline, false)
+	case "strike", "striked":
+		st.set(propStrike, on)
+	case "super":
+		st.vert = vertSuper
+	case "sub":
+		st.vert = vertSub
+	case "nosupersub":
+		st.vert = vertBaseline
 	}
 	return true
 }
 
-// applyStyle gives c the hidden-text property (\v) that style num sets, or
-// that a style it is based on sets, the base first. A paragraph style
-// (\sN) and a character style (\csN) are in two tables.
+// The character properties a style may set.
+const (
+	propHidden uint8 = 1 << iota
+	propBold
+	propItalic
+	propUnderline
+	propStrike
+)
+
+// What a style sets of the vertical position of text.
+const (
+	vertUnset int8 = iota
+	vertBaseline
+	vertSuper
+	vertSub
+)
+
+// set records that the style sets prop, and to what.
+func (st *style) set(prop uint8, on bool) {
+	st.has |= prop
+	if on {
+		st.on |= prop
+	} else {
+		st.on &^= prop
+	}
+}
+
+// applyStyle gives c the character formatting that style num sets, or
+// that a style it is based on sets, the base first: hidden text (\v), and
+// bold, italic, underline, strikethrough and the vertical position, which
+// are given as spans as if set on the run, as go-fast-msbin gives a Word
+// style's. A paragraph style (\sN) and a character style (\csN) are in
+// two tables.
 func (r *reader) applyStyle(c *chr, num int32, char bool) {
 	table := r.styles
 	if char {
@@ -594,60 +719,7 @@ func (r *reader) applyStyle(c *chr, num int32, char bool) {
 		if st == nil {
 			continue
 		}
-		if st.setsHidden {
-			c.hidden = st.hidden
-		}
-	}
-}
-
-func (r *reader) listWord(g *group, name string, v int32) {
-	switch name {
-	case "list":
-		if g.dest != dListTable {
-			return
-		}
-		l := &listDef{}
-		r.curList = l
-		g.onClose = func() {
-			if _, ok := r.lists[l.id]; l.hasID && (ok || len(r.lists) < maxDefs) {
-				r.lists[l.id] = l.levels
-			} else if l.hasID {
-				r.cutItems(atBody, "lists past %d in the list table were not read; whether their items are numbered is taken from their markers", maxDefs)
-			}
-			r.curList = nil
-		}
-	case "listlevel":
-		if l := r.curList; l != nil && len(l.levels) < 9 {
-			l.levels = append(l.levels, 0)
-			l.open = true
-		} else if l != nil {
-			l.open = false
-		}
-	case "levelnfc", "levelnfcn":
-		if l := r.curList; l != nil && l.open && len(l.levels) > 0 {
-			l.levels[len(l.levels)-1] = v
-		}
-	case "listid":
-		if g.dest == dListTable && r.curList != nil {
-			r.curList.id, r.curList.hasID = v, true
-		} else if g.dest == dListOverrideTable && r.curOverride != nil {
-			r.curOverride[0], r.curOverride[2] = v, 1
-		}
-	case "listoverride":
-		o := &[3]int32{}
-		r.curOverride = o
-		g.onClose = func() {
-			if _, ok := r.lsList[o[1]]; o[2] == 1 && o[1] > 0 && (ok || len(r.lsList) < maxDefs) {
-				r.lsList[o[1]] = o[0]
-			} else if o[2] == 1 && o[1] > 0 {
-				r.cutItems(atBody, "list overrides (\\ls) past %d were not read; whether their items are numbered is taken from their markers", maxDefs)
-			}
-			r.curOverride = nil
-		}
-	case "ls":
-		if r.curOverride != nil {
-			r.curOverride[1] = v
-		}
+		c.apply(st)
 	}
 }
 

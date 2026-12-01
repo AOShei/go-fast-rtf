@@ -552,8 +552,63 @@ func TestDecodeBudget(t *testing.T) {
 func TestHeaderFooter(t *testing.T) {
 	doc := extract(t, wrap(`{\header \pard Running head\par}{\footer \pard Page foot\par}\pard Body\par`), nil)
 	bs := blocks(doc)
-	if len(bs) != 3 || bs[0].Kind != gofastcore.KindHeader || bs[1].Kind != gofastcore.KindFooter || bs[2].Text != "Body" {
+	if len(bs) != 3 || bs[0].Kind != gofastcore.KindHeader || bs[1].Text != "Body" || bs[2].Kind != gofastcore.KindFooter {
 		t.Fatalf("got %s", dump(doc))
+	}
+}
+
+// TestHeadersOnce checks that headers come before the body and footers
+// after it, each text once however many sections repeat it, as
+// go-fast-ooxml, go-fast-msbin and go-fast-odf give them; that a header
+// the document's settings switch off (a first-page one without \titlepg,
+// a left-page one without \facingp) is hidden unless one shown has its
+// text; and that a field's code in a header is given each time.
+func TestHeadersOnce(t *testing.T) {
+	section := func(titlepg string) string {
+		return `\sectd` + titlepg + `{\headerr \pard Report\par}{\headerf \pard Cover head\par}{\headerl \pard Left head\par}` +
+			`{\footerr \pard Page {\field{\*\fldinst PAGE}{\fldrslt 1}}\par}{\footerf \pard Report\par}`
+	}
+	src := wrap(section(`\titlepg`) + `\pard One\par\sect` + section(``) + `\pard Two\par`)
+	doc := extract(t, src, nil)
+	type blk struct {
+		kind    gofastcore.Kind
+		text    string
+		display gofastcore.Display
+	}
+	var got []blk
+	for _, b := range blocks(doc) {
+		got = append(got, blk{b.Kind, b.Text, b.Display})
+	}
+	want := []blk{
+		{gofastcore.KindHeader, "Report", 0},
+		{gofastcore.KindHeader, "Cover head", 0},
+		{gofastcore.KindHeader, "Left head", gofastcore.DisplayHidden},
+		{gofastcore.KindParagraph, "One", 0},
+		{gofastcore.KindParagraph, "Two", 0},
+		{gofastcore.KindFooter, "Page 1", 0},
+		{gofastcore.KindNote, "PAGE", 0},
+		// The first section's first-page footer is shown.
+		{gofastcore.KindFooter, "Report", 0},
+		{gofastcore.KindNote, "PAGE", 0},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("block %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	// Groups scope section properties: Word writes \sectd in a header's
+	// text, which does not reset the section's \titlepg.
+	doc = extract(t, `{\rtf1\ansi\sectd\titlepg{\footerr \pard 2\sectd\par}{\headerf \pard Cover\par}\pard Body\par}`, nil)
+	if bs := blocks(doc); len(bs) != 3 || bs[0].Text != "Cover" || bs[0].Display != 0 {
+		t.Errorf("\\sectd in a footer: %s", dump(doc))
+	}
+	// With \facingp, the left-page header is shown.
+	doc = extract(t, `{\rtf1\ansi\facingp{\headerl \pard Left head\par}\pard Body\par}`, nil)
+	if bs := blocks(doc); len(bs) != 2 || bs[0].Display != 0 {
+		t.Errorf("facing pages: %s", dump(doc))
 	}
 }
 
@@ -735,5 +790,159 @@ func TestSharedWordings(t *testing.T) {
 		`{\object\objocx{\*\objclass Forms.CommandButton.1}{\result x}}\par`), nil)
 	if got, want := message(doc.Warnings, gofastcore.WarnInputActiveContent), "2 DDE fields, 1 ActiveX control; none of it is run"; got != want {
 		t.Errorf("active content: %q, want %q", got, want)
+	}
+}
+
+// TestListNumbers checks that a list item without \listtext gets the
+// label Word shows, computed from the list's definition with core's
+// label, as go-fast-ooxml and go-fast-msbin compute Word's: numbers by
+// level and format, the template's other characters, bullets in a symbol
+// font, the start an override gives, deeper levels starting again, and
+// paragraphs that give their own \listtext, and empty ones, counted all
+// the same.
+func TestListNumbers(t *testing.T) {
+	src := `{\rtf1\ansi{\fonttbl{\f0 Times;}{\f1\fcharset2 Symbol;}{\f2\fcharset2 Wingdings;}}` +
+		`{\*\listtable` +
+		`{\list\listtemplateid1{\listlevel\levelnfc0\levelstartat1{\leveltext\leveltemplateid1\'02\'00.;}{\levelnumbers\'01;}}` +
+		`{\listlevel\levelnfc4\levelstartat1{\leveltext\'05\'00.\'01)x;}{\levelnumbers\'01\'03;}}` +
+		`{\listlevel\levelnfc2\levelstartat3\levelnorestart{\leveltext\'02(\'02;}}\listid10}` +
+		`{\list\listtemplateid2{\listlevel\levelnfc23{\leveltext\'01` + "\\u" + `-3913 ?;}\f1}{\listlevel\levelnfc23{\leveltext\'01\'a7;}\f2}\listid20}` +
+		`{\list\listtemplateid3{\listlevel\levelnfc1\levelstartat4{\leveltext\'04Art\'00;}}\listid30}}` +
+		`{\*\listoverridetable{\listoverride\listid10\listoverridecount0\ls1}{\listoverride\listid20\listoverridecount0\ls2}` +
+		`{\listoverride\listid30\listoverridecount1{\lfolevel\listoverridestartat\levelstartat7}\ls3}{\listoverride\listid10\listoverridecount0\ls4}}` +
+		`\pard\ls1 One\par` +
+		`\pard\ls1\ilvl1 Sub a\par` +
+		`\pard\ls1\ilvl1 Sub b\par` +
+		`\pard\ls1\ilvl2 Deep\par` +
+		`\pard\ls1{\listtext 2.\tab}Two\par` +
+		`\pard\ls1\par` +
+		`\pard\ls1\ilvl1 Sub again\par` +
+		`\pard\ls1\ilvl2 Deep again\par` +
+		`\pard\ls4 Shared four\par` +
+		`\pard\ls2 Bullet\par` +
+		`\pard\ls2\ilvl1 Square\par` +
+		`\pard\ls3 Article\par` +
+		`\pard\ls3 Article two\par` +
+		`\trowd\cellx3000\pard\intbl\ls3 In cell\cell\row}`
+	doc := extract(t, src, nil)
+	bs := blocks(doc)
+	want := []struct {
+		marker string
+		level  uint8
+		order  bool
+		text   string
+	}{
+		{"1.", 1, true, "One"},
+		{"1.a)x", 2, true, "Sub a"},
+		{"1.b)x", 2, true, "Sub b"},
+		{"(iii", 3, true, "Deep"},
+		{"2.", 1, true, "Two"},
+		{"3.a)x", 2, true, "Sub again"},
+		{"(iv", 3, true, "Deep again"},
+		{"4.", 1, true, "Shared four"},
+		{"BULLET", 1, false, "Bullet"},
+		{"SQUARE", 2, false, "Square"},
+		{"ArtVII", 1, true, "Article"},
+		{"ArtVIII", 1, true, "Article two"},
+	}
+	want[8].marker = "\u2022"
+	want[9].marker = "\u25aa"
+	if len(bs) != len(want)+1 {
+		t.Fatalf("%d blocks: %s", len(bs), dump(doc))
+	}
+	for i, w := range want {
+		b := bs[i]
+		if b.Kind != gofastcore.KindListItem || b.Marker != w.marker || b.Level != w.level || b.Ordered != w.order || b.Text != w.text {
+			t.Errorf("block %d: %s %q %d %v %q, want %q %d %v %q", i, b.Kind, b.Marker, b.Level, b.Ordered, b.Text, w.marker, w.level, w.order, w.text)
+		}
+	}
+	if got := bs[len(want)].Table.Rows[0][0]; got != "ArtIX In cell" {
+		t.Errorf("cell %q", got)
+	}
+}
+
+// TestHeaderTable checks that a table in a header is one header block,
+// its rows on lines and its cells separated by tabs (core's rule for
+// authors 6), as go-fast-ooxml and go-fast-msbin write one, with a hidden
+// cell a span.
+func TestHeaderTable(t *testing.T) {
+	src := wrap(`{\header \trowd\cellx3000\cellx6000\pard\intbl Left head\cell Right head\cell\row` +
+		`\trowd\cellx3000\cellx6000\pard\intbl {\v Draft}\cell Page 1\cell\row\pard Second line\par}\pard Body\par`)
+	doc := extract(t, src, nil)
+	bs := blocks(doc)
+	if len(bs) != 3 || bs[0].Kind != gofastcore.KindHeader || bs[0].Text != "Left head\tRight head\nDraft\tPage 1" ||
+		bs[1].Kind != gofastcore.KindHeader || bs[1].Text != "Second line" || bs[2].Text != "Body" {
+		t.Fatalf("got %s", dump(doc))
+	}
+	if len(bs[0].Spans) != 1 || bs[0].Text[bs[0].Spans[0].Start:bs[0].Spans[0].End] != "Draft" ||
+		bs[0].Spans[0].Display != gofastcore.DisplayHidden {
+		t.Errorf("spans %+v", bs[0].Spans)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestWordArt checks that the text of WordArt (gtextUNICODE) is the
+// shape's text, a paragraph after the one the shape stands in, as
+// go-fast-msbin reads it, and a header block in a header (a watermark);
+// a hidden shape's is hidden.
+func TestWordArt(t *testing.T) {
+	art := func(text, hidden string) string {
+		return `{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 136}}{\sp{\sn gtextUNICODE}{\sv ` + text + `}}` + hidden + `}}`
+	}
+	src := wrap(`{\header \pard ` + art(`CONFIDENTIAL`, ``) + `Head\par}` +
+		`\pard Before ` + art(`WordArt words`, ``) + `after.\par` +
+		`\pard ` + art(`Secret`, `{\sp{\sn fHidden}{\sv 1}}`) + `Shown\par`)
+	doc := extract(t, src, nil)
+	type blk struct {
+		kind    gofastcore.Kind
+		text    string
+		display gofastcore.Display
+	}
+	var got []blk
+	for _, b := range blocks(doc) {
+		got = append(got, blk{b.Kind, b.Text, b.Display})
+	}
+	want := []blk{
+		{gofastcore.KindHeader, "Head", 0},
+		{gofastcore.KindHeader, "CONFIDENTIAL", 0},
+		{gofastcore.KindParagraph, "Before after.", 0},
+		{gofastcore.KindParagraph, "WordArt words", 0},
+		{gofastcore.KindParagraph, "Shown", 0},
+		{gofastcore.KindParagraph, "Secret", gofastcore.DisplayHidden},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("block %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+// TestWordArtPicture checks that WordArt drawn as a picture in the line
+// of the text (gtextUNICODE in \picprop) gives its text after the
+// picture, and without it with ImagesNone.
+func TestWordArtPicture(t *testing.T) {
+	src := wrap(`\pard Title: {\pict{\*\picprop{\sp{\sn gtextUNICODE}{\sv Summer 2025}}{\sp{\sn fGtext}{\sv 1}}}\wmetafile8 0100}\par`)
+	for _, c := range []struct {
+		images gofastcore.ImageMode
+		kinds  []gofastcore.Kind
+	}{
+		{gofastcore.ImagesMeta, []gofastcore.Kind{gofastcore.KindParagraph, gofastcore.KindImage, gofastcore.KindParagraph}},
+		{gofastcore.ImagesNone, []gofastcore.Kind{gofastcore.KindParagraph, gofastcore.KindParagraph}},
+	} {
+		doc := extract(t, src, &gofastcore.Options{Images: c.images})
+		bs := blocks(doc)
+		if len(bs) != len(c.kinds) || bs[len(bs)-1].Text != "Summer 2025" {
+			t.Fatalf("%v: %s", c.images, dump(doc))
+		}
+		for i, k := range c.kinds {
+			if bs[i].Kind != k {
+				t.Errorf("%v: block %d is %s", c.images, i, bs[i].Kind)
+			}
+		}
 	}
 }

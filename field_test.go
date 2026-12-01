@@ -206,3 +206,70 @@ func TestLinkFieldWithObject(t *testing.T) {
 		}
 	}
 }
+
+// TestLinkedPictures checks that a picture linked to a file or address
+// (pibFlags with msoblipflagLinkToFile, of a shape or of a picture's
+// \picprop) is counted as an outside reference, as go-fast-msbin counts
+// one, once with the INCLUDEPICTURE field that shows it; and that a
+// shape's own hyperlink (pihlShape) is its picture's Image.Href.
+func TestLinkedPictures(t *testing.T) {
+	pict := func(props string) string {
+		return `{\pict{\*\picprop` + props + `}\pngblip 89504e470d0a1a0a}`
+	}
+	linked := `{\sp{\sn pibName}{\sv http://example.com/a.png}}{\sp{\sn pibFlags}{\sv 10}}`
+	shape := func(props, inner string) string {
+		return `{\shp{\*\shpinst` + props + `{\sp{\sn pib}{\sv ` + inner + `}}}}`
+	}
+	include := func(result string) string {
+		return `{\field{\*\fldinst INCLUDEPICTURE "http://example.com/a.png" \\d}{\fldrslt ` + result + `}}`
+	}
+	for _, c := range []struct {
+		name string
+		body string
+		ext  int
+	}{
+		{"linked picture", pict(linked), 1},
+		{"stored picture", pict(`{\sp{\sn pibFlags}{\sv 2}}`), 0},
+		{"linked shape", shape(linked, pict(``)), 1},
+		{"shape and its picture both flagged", shape(linked, pict(linked)), 1},
+		{"INCLUDEPICTURE showing it", include(pict(linked)), 1},
+		{"INCLUDEPICTURE showing a linked shape", include(shape(linked, pict(``))), 1},
+		{"INCLUDEPICTURE alone", include(`x`), 1},
+		{"two pictures", pict(linked) + pict(linked), 2},
+	} {
+		doc := extract(t, wrap(`\pard A `+c.body+`\par`), nil)
+		if ext, _ := fieldCounts(t, doc); ext != c.ext {
+			t.Errorf("%s: external %d, want %d\n%s", c.name, ext, c.ext, dump(doc))
+		}
+	}
+	hl := `{\sp{\sn pihlShape}{\sv {\*\hl{\hlfr Example - #}{\hlsrc http://example.com/}{\hlloc #part}}}}`
+	doc := extract(t, wrap(`\pard A `+shape(hl, pict(``))+pict(hl)+`\par`), nil)
+	var hrefs []string
+	for _, b := range blocks(doc) {
+		if b.Image != nil {
+			hrefs = append(hrefs, b.Image.Href)
+		}
+	}
+	if len(hrefs) != 2 || hrefs[0] != "http://example.com/#part" || hrefs[1] != "http://example.com/#part" {
+		t.Errorf("hrefs %q", hrefs)
+	}
+	if ext, _ := fieldCounts(t, doc); ext != 0 {
+		t.Errorf("a hyperlink is counted: %d", ext)
+	}
+}
+
+// TestHyperlinkEmptyPlace checks that \l "#", which Word writes for no
+// place in the target, adds nothing to the address.
+func TestHyperlinkEmptyPlace(t *testing.T) {
+	doc := extract(t, wrap(`\pard {\field{\*\fldinst HYPERLINK "http://example.com/" \\l "#"}{\fldrslt {\pict\pngblip 89504e47}}}`+
+		`{\field{\*\fldinst HYPERLINK \\l "#top"}{\fldrslt {\pict\pngblip 89504e47}}}\par`), nil)
+	var hrefs []string
+	for _, b := range blocks(doc) {
+		if b.Image != nil {
+			hrefs = append(hrefs, b.Image.Href)
+		}
+	}
+	if len(hrefs) != 2 || hrefs[0] != "http://example.com/" || hrefs[1] != "#top" {
+		t.Errorf("hrefs %q", hrefs)
+	}
+}

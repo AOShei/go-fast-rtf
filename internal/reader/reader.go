@@ -15,6 +15,7 @@ import (
 
 	"github.com/AOShei/go-fast-core"
 	"github.com/AOShei/go-fast-core/charset"
+	"github.com/AOShei/go-fast-core/symbol"
 	"github.com/AOShei/go-fast-rtf/internal/token"
 )
 
@@ -68,6 +69,7 @@ const (
 	dWords // control words are read, text is not
 	dUserProps
 	dDocVar
+	dLevelText // \leveltext: its bytes and characters are the label's template
 )
 
 // group is the state a group saves and restores.
@@ -87,6 +89,10 @@ type group struct {
 	style   *style    // the style being defined, in the style sheet
 	kids    []*strbuf // where the text of the next child groups goes
 	kidN    int
+	// facingp (a document property) and titlepg (a section property), as
+	// groups scope them: a \sectd in a header's text resets them only
+	// there.
+	facingp, titlepg bool
 }
 
 // strbuf collects plain text up to a bound. A buffer of limit 0 takes
@@ -128,25 +134,34 @@ func (s *strbuf) String() string { return string(s.b) }
 type font struct {
 	cp  int
 	cpg int // set by \cpg, which wins over \fcharset
+	// sym is the symbol font its name names (Symbol, Wingdings,
+	// Webdings), whose codes are translated to Unicode by core's symbol,
+	// as go-fast-ooxml and go-fast-msbin translate them; symbol.None for
+	// any other.
+	sym symbol.Font
 }
 
-type listDef struct {
-	id     int32
-	hasID  bool
-	levels []int32
-	open   bool
-}
+// maxFontName bounds the name of a font that is read: it is used only to
+// know a symbol font, and none is longer.
+const maxFontName = 64
 
 type style struct {
 	num     int32
 	name    *strbuf
 	outline int32
 	basedOn int32
-	char    bool // a character, section or table style, not a paragraph style
-	cs      bool // a character style
-	// hidden is the style's \v, if it sets it (setsHidden).
-	setsHidden bool
-	hidden     bool
+	// What the style declares (styleKind), worked out once: kinded says
+	// it has been.
+	kinded bool
+	role   uint8
+	level  int
+	char   bool // a character, section or table style, not a paragraph style
+	cs     bool // a character style
+	// The character formatting the style sets: has says which of the
+	// properties (propHidden, propBold, ...) it sets, on to what; vert is
+	// its \super, \sub or \nosupersub (vertUnset where it sets none).
+	has, on uint8
+	vert    int8
 }
 
 type reader struct {
@@ -171,17 +186,22 @@ type reader struct {
 	// fontDropped: the font table entry being read names a font past
 	// maxDefs; it is counted when the entry's group ends.
 	fontDropped bool
-	curFont     int32             // font being defined in the font table
-	styles      map[int32]*style  // paragraph styles (and section and table styles)
-	cstyles     map[int32]*style  // character styles
-	lists       map[int32][]int32 // list id -> \levelnfc of each level
-	lsList      map[int32]int32   // \ls -> list id
-	revs        []string
-	lang        int32
+	curFont     int32            // font being defined in the font table
+	fontName    []byte           // the name of the font being defined, up to maxFontName
+	styles      map[int32]*style // paragraph styles (and section and table styles)
+	cstyles     map[int32]*style // character styles
+	// numbering holds the lists by their \listid and the overrides by
+	// their \ls; num counts the labels.
+	numbering numbering
+	num       numState
+	revs      []string
+	lang      int32
 
 	form        *formField
 	curList     *listDef
-	curOverride *[3]int32 // list id, \ls, list id set
+	curOverride *overrideDef
+	curLevel    *level // the level being defined
+	levelText   *level // the level whose \leveltext is being read
 	props       [][2]*strbuf
 	propDropped bool        // the custom property being read is past maxStoredItems
 	docvars     [][2]string // text, name
@@ -240,6 +260,16 @@ type reader struct {
 	// each reported once, on the part that lost it.
 	cuts []capCut
 
+	// The running headers and footers, each text once (furniture), and
+	// the settings that switch some off.
+	headers, footers []gofastcore.Block
+	furnished        map[furnitureKey]*furnished
+
+	// code builds the text of the run of code paragraphs that ends the
+	// body at block codeAt (joinCode).
+	code   strings.Builder
+	codeAt int
+
 	// metadata being read
 	info      map[string]*strbuf
 	dates     map[string]*dateBuf
@@ -261,8 +291,7 @@ func Read(ctx context.Context, src io.Reader, cfg Config) (*gofastcore.Document,
 		fonts:     map[int32]font{},
 		styles:    map[int32]*style{},
 		cstyles:   map[int32]*style{},
-		lists:     map[int32][]int32{},
-		lsList:    map[int32]int32{},
+		numbering: numbering{abstracts: map[int]*abstractNum{}, nums: map[int]*num{}},
 		unmapped:  map[int]int{},
 		unread:    map[[2]string]int{},
 		delivered: map[string]bool{},
@@ -449,9 +478,12 @@ func (r *reader) close() {
 		g.onClose = nil
 		f()
 	}
-	if g.dest == dFontTbl && r.fontDropped {
-		r.fontDropped = false
-		r.cutItems(atBody, fontsCut, maxDefs)
+	if g.dest == dFontTbl {
+		if r.fontDropped {
+			r.fontDropped = false
+			r.cutItems(atBody, fontsCut, maxDefs)
+		}
+		r.fontNamed() // an entry that ends without its ";"
 	}
 	r.stack = r.stack[:len(r.stack)-1]
 	if len(r.stack) == 0 {
@@ -510,6 +542,41 @@ func (r *reader) afterEnd(t token.Token) {
 	}
 }
 
+// fontNamed ends the name of the font being defined: a symbol font is
+// known by its name.
+func (r *reader) fontNamed() {
+	if len(r.fontName) == 0 {
+		return
+	}
+	if sym := symbol.ByName(string(r.fontName)); sym != symbol.None {
+		if f, ok := r.fonts[r.curFont]; ok {
+			f.sym = sym
+			r.fonts[r.curFont] = f
+		}
+	}
+	r.fontName = r.fontName[:0]
+}
+
+// symFont is the symbol font of the current font, or symbol.None.
+func (r *reader) symFont() symbol.Font {
+	if f, ok := r.fonts[r.top().c.font]; ok {
+		return f.sym
+	}
+	return symbol.None
+}
+
+// symbolByte gives the character that code b stands for in the symbol
+// font sym, or U+FFFD, counted with text.unmapped_glyphs, for a code the
+// font gives none.
+func (r *reader) symbolByte(sym symbol.Font, b byte) {
+	if c, ok := sym.Rune(b); ok {
+		r.put(c)
+		return
+	}
+	r.miss(charset.Symbol)
+	r.put(unmapped)
+}
+
 // codePage is the code page of text in the current font.
 func (r *reader) codePage() int {
 	g := r.top()
@@ -525,9 +592,23 @@ func (r *reader) text(data []byte) {
 	switch g.dest {
 	case dFontTbl:
 		// A font table entry ends with ";", in a group of its own or not.
-		if r.fontDropped && bytes.IndexByte(data, ';') >= 0 {
+		end := bytes.IndexByte(data, ';')
+		if r.fontDropped && end >= 0 {
 			r.fontDropped = false
 			r.cutItems(atBody, fontsCut, maxDefs)
+		}
+		if g.star {
+			return // \*\falt and the like: not the font's name
+		}
+		name := data
+		if end >= 0 {
+			name = data[:end]
+		}
+		if room := maxFontName - len(r.fontName); room > 0 {
+			r.fontName = append(r.fontName, name[:min(len(name), room)]...)
+		}
+		if end >= 0 {
+			r.fontNamed()
 		}
 		return
 	case dPict:
@@ -538,6 +619,16 @@ func (r *reader) text(data []byte) {
 	case dObjData:
 		if r.obj != nil {
 			r.obj.hex(data)
+		}
+		return
+	case dLevelText:
+		if r.ucLeft > 0 {
+			n := min(int(r.ucLeft), len(data))
+			r.ucLeft -= int32(n)
+			data = data[n:]
+		}
+		for _, b := range data {
+			r.levelByte(b)
 		}
 		return
 	case dColorTbl, dListTable, dListOverrideTable, dWords, dRevTbl:
@@ -559,6 +650,21 @@ func (r *reader) text(data []byte) {
 		data = data[n:]
 	}
 	if len(data) == 0 {
+		return
+	}
+	if sym := r.symFont(); sym != symbol.None {
+		// Text typed in a symbol font: each byte is a code of the font.
+		r.flushBytes()
+		for _, b := range data {
+			switch {
+			case b == '\t':
+				r.put('\t')
+			case b < 0x20:
+				r.removed++
+			default:
+				r.symbolByte(sym, b)
+			}
+		}
 		return
 	}
 	cp := r.codePage()
@@ -597,12 +703,24 @@ func (r *reader) hex(b byte) {
 	switch g.dest {
 	case dPict, dObjData, dColorTbl, dFontTbl, dListTable, dListOverrideTable, dWords:
 		return
+	case dLevelText:
+		if r.ucLeft > 0 {
+			r.ucLeft--
+			return
+		}
+		r.levelByte(b)
+		return
 	}
 	if r.dropped(g) {
 		return
 	}
 	if r.ucLeft > 0 {
 		r.ucLeft--
+		return
+	}
+	if sym := r.symFont(); sym != symbol.None && b >= 0x20 {
+		r.flushBytes()
+		r.symbolByte(sym, b)
 		return
 	}
 	cp := r.codePage()
@@ -674,6 +792,10 @@ func (r *reader) unicode(v int32) {
 	}
 	r.flushBytes()
 	r.ucLeft = r.top().uc
+	if r.top().dest == dLevelText {
+		r.levelRune(c)
+		return
+	}
 	switch {
 	case c >= 0xD800 && c < 0xDC00:
 		if r.hiSurr != 0 {
@@ -693,6 +815,14 @@ func (r *reader) unicode(v int32) {
 		return
 	case c > 0x10FFFF:
 		c = unmapped
+	}
+	if sym := r.symFont(); sym != symbol.None {
+		// In a symbol font, a character of 0x20 to 0xFF, or of U+F020 to
+		// U+F0FF where Word puts the font's codes, is a code of the font.
+		if code, ok := symbol.Code(c); ok {
+			r.symbolByte(sym, code)
+			return
+		}
 	}
 	r.put(c)
 }
@@ -726,6 +856,7 @@ func (r *reader) symbol(s byte) {
 // finish puts together the document once the input is read.
 func (r *reader) finish() {
 	r.body.end()
+	r.placeFurniture()
 	part := r.part
 	r.metadata()
 	hasText, hasImage := false, false
@@ -875,7 +1006,7 @@ func unmappedMessage(cp, n int) string {
 	case cp == -1:
 		return fmt.Sprintf("%d unpaired surrogate code units in \\u escapes are U+FFFD", n)
 	case cp == charset.Symbol:
-		return fmt.Sprintf("%d characters in Symbol fonts are U+FFFD", n)
+		return fmt.Sprintf("%d characters in symbol fonts (Symbol, Wingdings, Webdings, or with \\fcharset2) are U+FFFD", n)
 	case doubleByte(cp):
 		return fmt.Sprintf("%d characters have no mapping in code page %d, or are a lead byte with no trail byte, and are U+FFFD", n, cp)
 	case !known(cp):
@@ -973,6 +1104,90 @@ func (r *reader) add(b gofastcore.Block) {
 	if r.textCut || r.cfg.DropBody {
 		return
 	}
+	cost := blockCost(&b)
+	if r.joinCode(&b, cost) {
+		return
+	}
+	if !r.cfg.Text.Take(cost) {
+		r.textCut = true
+		return
+	}
+	r.part.Blocks = append(r.part.Blocks, b)
+}
+
+// furnitureKey is a header's or footer's text block by its kind and text.
+type furnitureKey struct {
+	kind gofastcore.Kind
+	text string
+}
+
+// furnished is where a header's or footer's text block is, and whether a
+// header or footer that has it is shown.
+type furnished struct {
+	at    int
+	shown bool
+}
+
+// furniture keeps a block of a running header or footer. Headers come
+// before the body and footers after it, each text once however many
+// sections repeat it, as go-fast-ooxml, go-fast-msbin and go-fast-odf give
+// them. A text that only headers or footers the document's settings
+// switch off have is hidden (placeFurniture). A picture or a note is given
+// each time a header or footer has it, hidden if that one is off, as
+// go-fast-msbin gives them.
+func (r *reader) furniture(f *flow, b gofastcore.Block) {
+	if r.textCut || r.cfg.DropBody {
+		return
+	}
+	list := &r.headers
+	if f.kind == flowFooter {
+		list = &r.footers
+	}
+	text := b.Kind == gofastcore.KindHeader || b.Kind == gofastcore.KindFooter
+	if text {
+		key := furnitureKey{b.Kind, b.Text}
+		if seen := r.furnished[key]; seen != nil {
+			seen.shown = seen.shown || !f.off
+			return
+		}
+		if r.furnished == nil {
+			r.furnished = map[furnitureKey]*furnished{}
+		}
+		r.furnished[key] = &furnished{at: len(*list), shown: !f.off}
+	} else if f.off {
+		b.SetDisplayWhole(gofastcore.DisplayHidden)
+	}
+	if !r.cfg.Text.Take(blockCost(&b)) {
+		r.textCut = true
+		return
+	}
+	*list = append(*list, b)
+}
+
+// placeFurniture puts the headers before the body's blocks and the
+// footers after them, the texts that no header or footer shown has
+// hidden.
+func (r *reader) placeFurniture() {
+	if len(r.headers)+len(r.footers) == 0 {
+		return
+	}
+	for k, seen := range r.furnished {
+		if seen.shown {
+			continue
+		}
+		list := r.headers
+		if k.kind == gofastcore.KindFooter {
+			list = r.footers
+		}
+		list[seen.at].SetDisplayWhole(gofastcore.DisplayHidden)
+	}
+	blocks := make([]gofastcore.Block, 0, len(r.headers)+len(r.part.Blocks)+len(r.footers))
+	blocks = append(append(append(blocks, r.headers...), r.part.Blocks...), r.footers...)
+	r.part.Blocks = blocks
+}
+
+// blockCost is what a block takes from the text budget.
+func blockCost(b *gofastcore.Block) int {
 	cost := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
 	for _, s := range b.Spans {
 		cost += len(s.Href)
@@ -990,11 +1205,40 @@ func (r *reader) add(b gofastcore.Block) {
 			cost += len(c.Href)
 		}
 	}
-	if !r.cfg.Text.Take(cost) {
-		r.textCut = true
-		return
+	return cost
+}
+
+// joinCode makes a paragraph of code that follows one one block with it,
+// its text on a line of its own, as go-fast-ooxml and go-fast-msbin join
+// consecutive paragraphs of code. Paragraphs with something declared of
+// them stay blocks of their own. The text is built in r.code, so a run of
+// n paragraphs costs time in proportion to its length. It reports
+// whether b was joined (or, at the text limit, dropped).
+func (r *reader) joinCode(b *gofastcore.Block, cost int) bool {
+	n := len(r.part.Blocks)
+	if n == 0 || b.Kind != gofastcore.KindCode || b.Display != 0 {
+		return false
 	}
-	r.part.Blocks = append(r.part.Blocks, b)
+	last := &r.part.Blocks[n-1]
+	if last.Kind != gofastcore.KindCode || last.Display != 0 {
+		return false
+	}
+	// The block's own cost but one line feed for its own.
+	if !r.cfg.Text.Take(cost - gofastcore.BlockCost + 1) {
+		r.textCut = true
+		return true
+	}
+	at := len(last.Text) + 1
+	if r.codeAt != n-1 || r.code.Len() != len(last.Text) {
+		r.code = strings.Builder{}
+		r.code.WriteString(last.Text)
+		r.codeAt = n - 1
+	}
+	r.code.WriteByte('\n')
+	r.code.WriteString(b.Text)
+	last.Text = r.code.String()
+	last.Spans = gofastcore.AppendSpansShifted(last.Spans, b.Spans, at)
+	return true
 }
 
 // addStored appends a block to the stored part. Stored data carries no

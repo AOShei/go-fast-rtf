@@ -4,6 +4,104 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Linked pictures are counted, and a shape's hyperlink is its
+  picture's `Image.Href`** (audit R3), as go-fast-msbin reads the same
+  properties (officeart's `Linked`, `pihlShape`): a picture whose
+  `pibFlags` has `msoblipflagLinkToFile`, of a shape or of a picture's
+  `\picprop`, is one place in `input.external_reference` (once for a
+  shape and its picture, and once with the `INCLUDEPICTURE` field that
+  shows it, as msbin counts them); `pihlShape`'s `\hlsrc` and `\hlloc`
+  give the picture's `Image.Href` where no `HYPERLINK` field does. A
+  `HYPERLINK` field's `\l "#"`, which Word writes for no place, no
+  longer adds "#" to the address ("...4009743/##"). Corpus: 2 bench
+  files change: one more outside reference in one (a picture linked to
+  a `cid:` address), and an address without "##" in the other.
+- **WordArt's text is read** (audit R1): the shape property
+  `gtextUNICODE`, of a shape or of an inline picture's `\picprop`, gives
+  a paragraph for each of its lines where a text box's text would be,
+  after the picture that draws it; in a header, a header block (a
+  watermark); hidden with a hidden shape. It was dropped with no warning.
+  go-fast-msbin reads it in slides and sheets, and msbin and ooxml are
+  adding it for Word. Corpus: 5 bench files gain 9 paragraphs and 2
+  header blocks; no dev or held-out file has WordArt.
+- **A table in a header or footer is one header or footer block**
+  (audit R2; core's rule for authors 6): rows on lines, cells separated
+  by tabs, a hidden cell a span, by `blocktext.Lines.AddTable`, as
+  go-fast-ooxml and go-fast-msbin write one. It stayed a `table` block,
+  which the renderers do not leave out with the furniture. Corpus: 1 dev
+  and 73 bench files change, 428 tables becoming 149 header and footer
+  blocks (a header repeated by sections is given once). No held-out
+  file changes.
+- **Headers first, footers last, each text once** (audit R7), as
+  go-fast-ooxml, go-fast-msbin and go-fast-odf give them: each
+  `\header*` and `\footer*` group gave its blocks where it stood, so
+  footers came at the top of the body and every section repeated its
+  header. A header or footer the document's settings switch off (a
+  left-page one without `\facingp`, a first-page one without `\titlepg`
+  in its section) is declared hidden unless a header shown has the same
+  text, as ooxml and msbin declare Word's; pictures and field codes in a
+  header are given each time, hidden with a switched-off one, as msbin
+  gives them. Section properties are scoped by groups, so the `\sectd`
+  Word writes in a header's text does not switch off the section's
+  first-page header. Corpus: 4 dev, 220 bench files and 1 held-out file
+  change: the order everywhere; 11 headers and 15 footers repeated by
+  sections are given once; 8 headers, 4 footers and 47 `PAGE` field
+  codes of left-page or first-page furniture are hidden.
+- **List numbers are computed where `\listtext` is absent** (B13): the
+  label Word shows, from the list table and the overrides, with core's
+  `label` and the numbering go-fast-ooxml and go-fast-msbin use for
+  Word's lists (copied from them: counters by list, deeper levels
+  starting again, `\levelnorestart`, `\levellegal`, an override's start
+  or format, a bullet in its level's symbol font). Every paragraph of a
+  list counts, with its own `\listtext` or without; an empty one counts
+  and gives no block. Such items had no marker. `Ordered` now follows an
+  override's format too. Corpus: no dev or held-out file changes (Word
+  always writes `\listtext`); of the bench files, 2 have items that an
+  override makes bullets, now unordered, and 1 file written by a Mac
+  program, which writes the number as text in table cells beside `\ls`,
+  now reads "1. 1." there, as Word shows it.
+- **Symbol, Wingdings and Webdings are translated** (audit R4) by
+  core's `symbol`, from the font table's names, as go-fast-ooxml and
+  go-fast-msbin translate them: `a b p` in Symbol reads "α β
+  π", a Wingdings `\'a7` bullet in `\listtext` is the marker
+  "▪", and `\uN` in the private range U+F020 to U+F0FF is the font's
+  code; so does a `SYMBOL` field's result. Bytes above 0x7F in these fonts
+  were U+FFFD with `text.unmapped_glyphs` ("N characters in Symbol fonts
+  are U+FFFD"), and bytes below as ASCII. The font's name is read up to 64
+  bytes. Corpus: 2 dev and 71 bench files change, 865 characters in all
+  (437 minus signs that were hyphens, 90 Wingdings bullets that were
+  U+FFFD, 62 bullets that were middle dots, 41 private-range codes);
+  `text.unmapped_glyphs` leaves 1 dev and 23 bench files. No held-out
+  file changes.
+- **Bold, italic, underline, strikethrough and the vertical position a
+  style sets are spans** (audit R9): a paragraph style (`\s`) or a
+  character style (`\cs`), followed through `\sbasedon`, as its `\v`
+  was already read, and as go-fast-msbin gives a Word style's
+  formatting. What is written after the style wins; `\plain` ends it.
+  Word repeats a style's formatting on the run in the RTF it writes, so
+  few files change: with spans, 1 dev and 24 bench files gain 577 spans;
+  no held-out file changes. go-fast-ooxml gives the formatting of the
+  run and its character style only, not the paragraph style's: the two
+  Word libraries differ there.
+- **Paragraph styles declare kinds through core's `KindOfStyle`**
+  (audit R5), the table go-fast-ooxml, go-fast-msbin and go-fast-odf
+  use: Title is a heading of level 1 with `Attrs["style"]` `title`,
+  Subtitle one of level 2 with `subtitle` (before an outline level, as
+  for .docx and .doc); Quote, Intense Quote, Quotations and Block Text
+  are `quote`; Preformatted Text, HTML Preformatted, Plain Text, Source
+  Code, Code and Macro Text are `code`, consecutive paragraphs of code
+  joined into one block, a line each, as ooxml and msbin join them, and
+  kept as written in the body (indentation, ligatures); an empty
+  paragraph in Horizontal Line is a `thematic_break`. A style takes the
+  kind of the style it is based on; Heading 10 is a heading (clamped to
+  6). Word's aliases after a comma (`heading 1,Chapter`) no longer hide
+  the name. Only "heading N" was read; these were paragraphs. Corpus:
+  1 dev file (9 paragraphs of a code style become 3 code blocks) and 38
+  bench files change: 31 titles, 3 subtitles, 41 quotes, 4 thematic
+  breaks; 1,225 paragraphs become 15 code blocks, 1,052 of them one
+  document set in Plain Text (as its .docx would give it). No held-out
+  file changes.
+
 - **Schema 0.3.** Documents say `schema_version` 0.3. Of core v0.2.0's
   changes, these bear on this library: the stored kind `generator` is
   gone (below); `-stored=generator` is now an error listing the kinds;

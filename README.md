@@ -54,22 +54,25 @@ never shows, a second part of kind `stored` follows it (see below);
 | RTF | Block |
 |---|---|
 | `\par` | ends a `paragraph`; `\line` is `\n`, `\tab` a tab, both kept in the text |
-| `\outlinelevelN`, a paragraph style named `heading N` or with an outline level (followed through `\sbasedon`) | `heading`, level N+1 for `\outlinelevelN`; levels 7 to 9 are clamped to 6 with `Attrs["level"]` and `structure.heading_level_clamped` |
+| `\b`, `\i`, `\ul` (and its kinds), `\strike`, `\super`, `\sub`, on the run or set by a paragraph style (`\sN`) or a character style (`\csN`), followed through `\sbasedon` | with `Options.Spans`, spans with `Style`. A style's formatting applies where `\s` or `\cs` stands, what is written after it wins, and `\plain` ends it, as for hidden text (below). go-fast-msbin gives a Word style's formatting so; go-fast-ooxml gives that of the run and its character style only |
+| `\outlinelevelN`, a paragraph style named `heading N` or with an outline level (followed through `\sbasedon`) | `heading`, level N+1 for `\outlinelevelN`; levels 7 to 10 are clamped to 6 with `Attrs["level"]` and `structure.heading_level_clamped`. A style's own `\outlinelevel` says more than its name |
+| a paragraph style whose name declares a kind (go-fast-core's `KindOfStyle`, the table go-fast-ooxml, go-fast-msbin and go-fast-odf use), its own or that of the style it is based on (`\sbasedon`); the name is what comes before a comma (Word writes aliases after it) | `Title`: `heading` level 1 with `Attrs["style"]` `title`; `Subtitle`: level 2, `subtitle` (both before an outline level, as for .docx and .doc); `Quote`, `Intense Quote`, `Quotations`, `Block Text`: `quote`; `Preformatted Text`, `HTML Preformatted`, `Plain Text`, `Source Code`, `Code`, `Macro Text`: `code`, after a heading's outline level or a list's marker, consecutive paragraphs of code (with no display reason) joined into one block, a line each; `Horizontal Line`: an empty paragraph is a `thematic_break` (`Origin` `native`). Code in the body is kept as written, its indentation and ligatures included, as go-fast-ooxml keeps it; in a table cell, a header or a note it is text like any other |
 | `\listtext`, `\pntext` | the `Marker` of a `list_item` (or of a numbered heading); level from `\ilvl`, or `\pnlvlN`; `Ordered` from the list table's `\levelnfc` for `\ls`, from `\pn` settings, or from the marker |
-| `\ls` without `\listtext` | `list_item` with no marker (numbers are not computed) |
+| `\ls` without `\listtext` | `list_item` (or numbered heading) whose `Marker` is the label Word shows, computed from the list table and the list overrides (`\levelnfc`, `\levelstartat`, `\leveltext`, `\levelnorestart`, `\levellegal`, the level's font for a bullet, `\lfolevel` with `\listoverridestartat` or `\listoverrideformat`) with go-fast-core's `label`, by the numbering go-fast-ooxml and go-fast-msbin use for Word's lists: counters belong to the list, deeper levels start again, every paragraph of a list counts, `\listtext` or not, and an empty one counts and gives no block. `Ordered` is the level's format, an override's included |
 | `\trowd`, `\cellx`, `\cell`, `\row` | `table`; `\clmgf`/`\clmrg` and `\clvmgf`/`\clvmrg` become `Merges`; leading `\trhdr` rows are `HeaderRows`; several paragraphs in a cell are joined by `\n` |
 | `\itapN`, `\nestcell`, `\nestrow` | a nested table is written into the cell that holds it, a line per row, cells separated by tabs |
 | `\footnote` | `footnote` after its paragraph, paragraphs joined by `\n`; `Marker` is its number (`\chftn`) in the document's format (`\ftnnar`, `\aftnnrlc`, ...): arabic for footnotes, lower-case roman for endnotes (`\ftnalt`) unless the document says otherwise |
 | `\annotation` with `\atnauthor`/`\atnid`, `\atndate` | `note` of type `comment`, with `author` and `date` |
 | `\deleted` | left out of the text and kept as a `note` of type `deletion` with `author` (`\revauthdel` and the revision table) and `date` (`\revdttmdel`); `text.tracked_changes` |
 | `\field` | the result (`\fldrslt`) is in the text; the instruction (`\fldinst`) is a `note` of type `field`, with no display reason and `Attrs["stored"] = "field_code"` (Markdown and text leave it out unless `-stored` or `-stored=field_code`, as for .docx); `\xe`, `\tc` and `\tcn` entries are such notes too (`XE entry`, `TC entry`); a field nested in an instruction is written into it as `{ ... }`, and counted in warnings by its own instruction |
-| `HYPERLINK` field | with `Options.Spans`, a span with `Href` over the result (`\l` gives `#anchor`); in a table cell, `Table.Cells[].Href`. A picture in the result (`\pict`, `\shppict`, a shape's picture), which is itself the link, carries the address as `Image.Href`, with or without `Options.Spans`; it counts against the text budget as other link targets do |
+| `HYPERLINK` field | with `Options.Spans`, a span with `Href` over the result (`\l` gives `#anchor`); in a table cell, `Table.Cells[].Href`. A picture in the result (`\pict`, `\shppict`, a shape's picture), which is itself the link, carries the address as `Image.Href`, with or without `Options.Spans`; it counts against the text budget as other link targets do. A shape's or a picture's own hyperlink (the property `pihlShape`, `{\*\hl{\hlsrc ...}{\hlloc ...}}`) gives its picture's `Image.Href` where no field does, as go-fast-msbin reads it; `\l "#"`, which Word writes for no place, adds nothing |
 | `\pict` | `image` after its paragraph: `Image.ID` `pict-N`, MIME from `\pngblip`, `\jpegblip`, `\emfblip`, `\wmetafile`, `\macpict`, `\dibitmap`, `\wbitmap`; pixel size from the PNG or JPEG header, or `\picw`/`\pich` for bitmaps; alt text from `wzDescription` of `\picprop` or of the shape. `\nonshppict` and `\shprslt` (copies for old readers) are skipped |
+| the shape property `gtextUNICODE` (WordArt), of a shape or of an inline picture's `\picprop` | the WordArt's text, a `paragraph` for each of its lines, where a text box's text would be (after the picture, which comes first, and alone with `ImagesNone`); in a header a `header` block (a watermark), as go-fast-msbin reads WordArt in slides and sheets |
 | `\shptxt`, `\dptxbxtext` | the text of a text box (of a shape, or of a Word 6/95 drawing object `\do`): its blocks follow the paragraph the shape is in, after the shape's own picture (go-fast-core's rule for authors 10); a picture or a shape in the text box follows the box's paragraph it stands in |
 | `\object` | the object's `\result` is read as content. The embedded data (`\objdata`, an OLE 1.0 object) is taken out of its OLE wrapping by go-fast-core's `oleobject`, as go-fast-msbin and go-fast-ooxml take theirs, and handed to `Options.Child`: the file a `Package` object wraps, under its own label; the file in the `Package` (an Office Open XML file), `CONTENTS` (a PDF, for one) or `\x01Ole10Native` stream of an OLE2 object; a Word, Excel or PowerPoint 97-2003 document as the compound file it is, named with its extension. The media type is the one the object's class gives (`Excel.Sheet.12` an .xlsx file, `AcroExch.Document` a PDF), with the format's extension added to the name (`Excel.Sheet.12.xlsx`), or, where the class gives none, the file's first bytes (a PDF, an RTF file, a compound file); otherwise it is empty. An equation (an object of class `Equation.N`, Equation Editor's and MathType's, or one holding an `Equation Native` stream) is counted as an equation in `input.unread_content` and not handed on; its `\result`, the picture of it, is read. Linked objects, and embedded objects that say they are links, are listed, not read, and counted in `input.external_reference` |
 | paragraph borders (`\brdrb`, `\box`, ...) | not read. An empty paragraph with only a bottom border gives no block, as any empty paragraph: a border is not a declared break, and no `thematic_break` is inferred from it. A bordered paragraph with text, and a `* * *` paragraph, stay paragraphs. RTF has no paragraph-level horizontal-rule control word; a `thematic_break` is emitted only where the file itself declares one: Word's horizontal line, a shape or inline picture with the property `fHorizRule` (`Origin` `native`, in place of the line's picture) |
 | `\fromhtml1` (HTML encapsulated by Outlook, [MS-OXRTFEX]) | the HTML is de-encapsulated (the `\*\htmltag` groups and the text outside `\htmlrtf` runs; `\par` and `\line` as CRLF, `\tab` as a tab, `\'hh` as that byte, `\uN` as UTF-8 under `\ansicpg65001` and as `&#N;` otherwise) and handed to `Options.Child` as `body.html`, `text/html; charset=` the WHATWG label of `\ansicpg` (no charset for a code page with none); it is the first of `Children`. When the child comes back extracted with blocks, the body gives no blocks (the HTML is the message; the RTF only repeats it); otherwise the RTF is read as usual. This library does not read HTML: the caller's `Options.Child` must, as go-fast-email's command does; `gofastrtf` does not, so it shows the RTF reading. `\fromtext` is read as RTF |
-| `\header*`, `\footer*` | `header`, `footer` blocks where they stand |
+| `\header*`, `\footer*` | `header`, `footer` blocks, a block for each paragraph: all the headers before the body's blocks and all the footers after them, each text once however many sections repeat it, as go-fast-ooxml, go-fast-msbin and go-fast-odf give them. A header or footer the document's settings switch off (`\headerl`/`\footerl` without `\facingp`, `\headerf`/`\footerf` without `\titlepg` in its section) is declared hidden, all its blocks, unless one that is shown has the same text, as go-fast-ooxml and go-fast-msbin declare Word's. A table in a header or footer is one `header` or `footer` block, its rows on lines and its cells separated by tabs, a hidden cell a span of it (go-fast-core's rule for authors 6, `blocktext.Lines.AddTable`), as go-fast-ooxml and go-fast-msbin write one. A picture or a note (a field's code) in a header is given each time a header has it |
 | `\*\formfield` with `\*\ffl` | `note` of type `choices`, one value per line, `Attrs["field"]` from `\*\ffname`; it follows the paragraph |
 | `\*\bkmkstart` at the start of a paragraph | `Loc.Anchor` |
 | `\info` | `Metadata`: `title`, `subject`, `author` (one entry), `keywords` (one entry), `creatim`, `revtim`; `operator`, `company`, `manager`, `category`, `comment`, `doccomm`, `hlinkbase`, `printim` (`printed`), `buptim` (`backed_up`) in `Extra`; `\deflang` gives `Language` for common languages |
@@ -95,7 +98,15 @@ are U+E000 to U+E765, and 0x80 is the euro sign. Any other byte or pair the
 table does not map, and a lead byte with no trail byte, are one U+FFFD each
 (a lead byte followed by an ASCII byte that makes no character with it is
 U+FFFD, and the ASCII byte is read again), and `text.unmapped_glyphs`
-names the code page. Other code pages (Johab 1361, ...) are not
+names the code page. Text in a font named Symbol, Wingdings, Wingdings 2,
+Wingdings 3 or Webdings (the font table's names) is translated to the
+characters the font draws by go-fast-core's `symbol`, as go-fast-ooxml
+and go-fast-msbin translate it: typed bytes, `\'hh` escapes, and `\uN`
+of 0x20 to 0xFF or in the private range U+F020 to U+F0FF where Word puts
+the fonts' codes; so `{\f3\'b7}` in Symbol is a bullet, `a` in Symbol
+is alpha, and a Wingdings `\listtext` bullet or a `SYMBOL` field's result
+reads as the character shown. A code the font gives no character for is
+U+FFFD with `text.unmapped_glyphs`. Other code pages (Johab 1361, ...) are not
 decoded. The ligatures
 U+FB00 to U+FB06 (Mac Roman has two) are written as their letters.
 
@@ -111,7 +122,7 @@ file states outright that its text is not shown. RTF declares this:
 
 | Reason | Declared by |
 |---|---|
-| `hidden` | `\v` (hidden text) on the run, or set by a paragraph style (`\sN`) or a character style (`\csN`) of the `\stylesheet`, followed through `\sbasedon`. The style's `\v` applies where `\s` or `\cs` stands; `\v0` written after it wins, and `\plain` ends it. Also the shape property `fHidden` set to true (`{\sp{\sn fHidden}{\sv 1}}`, wherever it stands in the shape): every block of the shape's text box (`\shptxt`) and its pictures carry `hidden` on the whole block, and so do those of the shapes in a hidden group (`\shpgrp`). `{\sv 0}` gives nothing |
+| `hidden` | A header or footer the document's settings switch off (see `\header*` above). `\v` (hidden text) on the run, or set by a paragraph style (`\sN`) or a character style (`\csN`) of the `\stylesheet`, followed through `\sbasedon`. The style's `\v` applies where `\s` or `\cs` stands; `\v0` written after it wins, and `\plain` ends it. Also the shape property `fHidden` set to true (`{\sp{\sn fHidden}{\sv 1}}`, wherever it stands in the shape): every block of the shape's text box (`\shptxt`) and its pictures carry `hidden` on the whole block, and so do those of the shapes in a hidden group (`\shpgrp`). `{\sv 0}` gives nothing |
 | `no_ink` | none. RTF has no control that draws text with no paint: character colour (`\cf`) is a colour-table entry with no transparency, and outline, emboss and shadow effects still draw the letters |
 
 A hidden passage of a paragraph is a span with `display` set; a paragraph
@@ -173,10 +184,10 @@ Besides the shared codes (`limit.exceeded`, `part.no_text`,
 | Code | Severity | What happened |
 |---|---|---|
 | `input.repaired` | info | the file ends inside open groups; it was read as far as it goes |
-| `input.external_reference` | warning | a linked object, an `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field, a remote `\*\template`; nothing was fetched. A field's type is the first word of its instruction as go-fast-core's `fieldcode` reads it, as for .doc and .docx; a field nested in another's instruction counts too. A `LINK` field together with the linked object it shows (`\objlink`, `\objautlink` in its result) is one place, as go-fast-core counts places and go-fast-msbin and go-fast-ooxml count them. The message gives the number of places, worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library: "2 references to files or addresses outside the document; nothing was fetched" |
+| `input.external_reference` | warning | a linked object, a picture linked to a file or address (the shape property `pibFlags` with `msoblipflagLinkToFile`, of a shape or of a picture's `\picprop`, as go-fast-msbin reads it; one with the `INCLUDEPICTURE` field that shows it), an `INCLUDEPICTURE`, `INCLUDETEXT`, `INCLUDE`, `LINK` or `IMPORT` field, a remote `\*\template`; nothing was fetched. A field's type is the first word of its instruction as go-fast-core's `fieldcode` reads it, as for .doc and .docx; a field nested in another's instruction counts too. A `LINK` field together with the linked object it shows (`\objlink`, `\objautlink` in its result) is one place, as go-fast-core counts places and go-fast-msbin and go-fast-ooxml count them. The message gives the number of places, worded by go-fast-core's `ExternalReferenceMessage`, as in every go-fast library: "2 references to files or addresses outside the document; nothing was fetched" |
 | `input.active_content` | info | a `DDE` or `DDEAUTO` field, an ActiveX control (`\objocx`); nothing was run. The message, worded by go-fast-core's `ActiveContentMessage` as in every go-fast library, names each kind with its number: "2 DDE fields, 1 ActiveX control; none of it is run" |
 | `text.tracked_changes` | info | the document has insertions (`\revised`) or deletions (`\deleted`) |
-| `text.unmapped_glyphs` | warning | bytes in a code page that is not decoded, bytes above 0x9F (pairs, in a double-byte code page) their code page leaves undefined, bytes above 0x7F in a Symbol font (`\fcharset2`) other than 0xB7, unpaired surrogates. One warning for the body: with more than one code page it gives the total, says what happened in each of the first eight (in the order of their numbers) and counts the rest. The first 64 code pages met are counted one by one; past them the rest are counted together, and the message says "at least" so many more |
+| `text.unmapped_glyphs` | warning | bytes in a code page that is not decoded, bytes above 0x9F (pairs, in a double-byte code page) their code page leaves undefined, codes a symbol font gives no character for, bytes above 0x7F in another font with `\fcharset2` other than 0xB7, unpaired surrogates. One warning for the body: with more than one code page it gives the total, says what happened in each of the first eight (in the order of their numbers) and counts the rest. The first 64 code pages met are counted one by one; past them the rest are counted together, and the message says "at least" so many more |
 | `image.unsupported_encoding` | warning | with `ImagesData`, a picture in a format whose bytes cannot be given as a file (device-dependent bitmap, OS/2 metafile, no format named) |
 | `input.trailing_data` | info | data follows the document's closing brace; the message gives how many bytes. Its text is in the stored part as `after_end`. On the document when there is no stored part to carry it |
 | `input.unread_content` | warning | content this version does not read: equations (`\mmath`, and equation objects); the message, worded by go-fast-core's `UnreadContentMessage` as in every go-fast library, names it with the count: "2 equations" |
@@ -199,7 +210,7 @@ Smaller fixed bounds: a field instruction or index entry holds 32 KiB, a
 metadata item 64 KiB, the generator (`\*\generator`) 4 KiB, a document
 variable's or custom property's name 1 KiB and value 64 KiB, a tracked
 deletion 1 MiB, a comment author 1 KiB, a form field's name or choice
-4 KiB, a picture's or shape's description 64 KiB, a bookmark name and a
+4 KiB, a picture's or shape's description and WordArt's text 64 KiB, a bookmark name and a
 list marker 256 bytes, an embedded object's name 1 KiB and class 256
 bytes, a packaged file's label (which names the child) 4 KiB, a comment
 date (`\atndate`) 32 bytes, a revision author 512 bytes; 16,384 document variables, as many
@@ -218,31 +229,29 @@ document for metadata and the names of embedded objects. Without
 
 Other bounds apply to data that is only used inside the library, never
 given, and say nothing: a style name is read up to 512 bytes, only to
-find "heading N"; a shape property's name up to 256 bytes, and the values
+find what it declares (no name core's `KindOfStyle` knows is longer); a shape property's name up to 256 bytes, and the values
 of `fHidden` and `fHorizRule`, to match and read them; `\*\template` up to
 2 KiB, only to see whether it is remote; the first 64 words of a field
 instruction, to find a `HYPERLINK` target, and its first word up to 64
 bytes, to find the fields counted in warnings; nine levels of a list
-definition; a control word's name up to 32 letters and its number up to
+definition, and 64 characters of a level's template (`\leveltext`); a control word's name up to 32 letters and its number up to
 10 digits, a longer number being taken
 as the largest 32-bit one (the specification bounds both more tightly);
-font names are not read.
+a font's name up to 64 bytes, only to know a symbol font.
 Table nesting deeper than 64 is taken as 64.
 
 ## What is not read
 
 - Code pages other than those listed above (Johab 1361, ...).
-- Fonts with `\fcharset2` (Symbol and other symbol fonts) are not mapped
-  to the characters they draw: bytes below 0x80 are given as ASCII, and
-  bytes above 0x7F are U+FFFD with `text.unmapped_glyphs`, except 0xB7,
-  a bullet (U+2022).
-- List numbers are not computed: the marker is what `\listtext` or
-  `\pntext` says, which Word always writes.
+- Symbol fonts other than Symbol, Wingdings, Wingdings 2, Wingdings 3
+  and Webdings (a font with `\fcharset2` and another name, such as
+  Marlett) are not mapped to the characters they draw: bytes below 0x80
+  are given as ASCII, and bytes above 0x7F are U+FFFD with
+  `text.unmapped_glyphs`, except 0xB7, a bullet (U+2022).
+- Old-style numbering (`\pn`, Word 6 and 95) without `\pntext`: the
+  number is not computed.
 - Equations (`\mmath`), the default text and help text of form fields,
   drawing objects other than text boxes and pictures, `\pmmetafile` data.
-- WordArt: its text, the shape property `gtextUNICODE`, is not read.
-- Bold, italic and other inline styles set only by a style are not given as
-  spans (a style's `\v` is read; see above).
 
 ## The command
 

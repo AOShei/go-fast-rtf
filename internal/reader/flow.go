@@ -16,8 +16,8 @@ type flowKind uint8
 
 const (
 	flowBody     flowKind = iota // the body part
-	flowHeader                   // running headers, in the body part
-	flowFooter                   // running footers, in the body part
+	flowHeader                   // running headers, before the body's blocks
+	flowFooter                   // running footers, after them
 	flowBox                      // a text box: after the paragraph it is in
 	flowFootnote                 // one footnote block
 	flowNote                     // one comment note
@@ -29,7 +29,11 @@ type flow struct {
 	r      *reader
 	kind   flowKind
 	parent *flow
-	shape  *shape // the shape a text box belongs to, if any
+	// off says the document's settings switch the header or footer off
+	// (a left-page one without \facingp, a first-page one without
+	// \titlepg).
+	off   bool
+	shape *shape // the shape a text box belongs to, if any
 
 	// t builds the paragraph's text; one span is open while the
 	// characters' display reasons, style and link stay the same.
@@ -464,7 +468,7 @@ func (f *flow) emit(b gofastcore.Block) {
 			b.Level, b.Ordered, b.Attrs = 0, false, nil
 			b.MarkerInText()
 		}
-		f.r.add(b)
+		f.r.furniture(f, b)
 	case flowBox:
 		if f.shape != nil {
 			// Held until the shape ends: its properties, fHidden among

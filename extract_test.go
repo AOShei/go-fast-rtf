@@ -552,8 +552,63 @@ func TestDecodeBudget(t *testing.T) {
 func TestHeaderFooter(t *testing.T) {
 	doc := extract(t, wrap(`{\header \pard Running head\par}{\footer \pard Page foot\par}\pard Body\par`), nil)
 	bs := blocks(doc)
-	if len(bs) != 3 || bs[0].Kind != gofastcore.KindHeader || bs[1].Kind != gofastcore.KindFooter || bs[2].Text != "Body" {
+	if len(bs) != 3 || bs[0].Kind != gofastcore.KindHeader || bs[1].Text != "Body" || bs[2].Kind != gofastcore.KindFooter {
 		t.Fatalf("got %s", dump(doc))
+	}
+}
+
+// TestHeadersOnce checks that headers come before the body and footers
+// after it, each text once however many sections repeat it, as
+// go-fast-ooxml, go-fast-msbin and go-fast-odf give them; that a header
+// the document's settings switch off (a first-page one without \titlepg,
+// a left-page one without \facingp) is hidden unless one shown has its
+// text; and that a field's code in a header is given each time.
+func TestHeadersOnce(t *testing.T) {
+	section := func(titlepg string) string {
+		return `\sectd` + titlepg + `{\headerr \pard Report\par}{\headerf \pard Cover head\par}{\headerl \pard Left head\par}` +
+			`{\footerr \pard Page {\field{\*\fldinst PAGE}{\fldrslt 1}}\par}{\footerf \pard Report\par}`
+	}
+	src := wrap(section(`\titlepg`) + `\pard One\par\sect` + section(``) + `\pard Two\par`)
+	doc := extract(t, src, nil)
+	type blk struct {
+		kind    gofastcore.Kind
+		text    string
+		display gofastcore.Display
+	}
+	var got []blk
+	for _, b := range blocks(doc) {
+		got = append(got, blk{b.Kind, b.Text, b.Display})
+	}
+	want := []blk{
+		{gofastcore.KindHeader, "Report", 0},
+		{gofastcore.KindHeader, "Cover head", 0},
+		{gofastcore.KindHeader, "Left head", gofastcore.DisplayHidden},
+		{gofastcore.KindParagraph, "One", 0},
+		{gofastcore.KindParagraph, "Two", 0},
+		{gofastcore.KindFooter, "Page 1", 0},
+		{gofastcore.KindNote, "PAGE", 0},
+		// The first section's first-page footer is shown.
+		{gofastcore.KindFooter, "Report", 0},
+		{gofastcore.KindNote, "PAGE", 0},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("block %d: %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	// Groups scope section properties: Word writes \sectd in a header's
+	// text, which does not reset the section's \titlepg.
+	doc = extract(t, `{\rtf1\ansi\sectd\titlepg{\footerr \pard 2\sectd\par}{\headerf \pard Cover\par}\pard Body\par}`, nil)
+	if bs := blocks(doc); len(bs) != 3 || bs[0].Text != "Cover" || bs[0].Display != 0 {
+		t.Errorf("\\sectd in a footer: %s", dump(doc))
+	}
+	// With \facingp, the left-page header is shown.
+	doc = extract(t, `{\rtf1\ansi\facingp{\headerl \pard Left head\par}\pard Body\par}`, nil)
+	if bs := blocks(doc); len(bs) != 2 || bs[0].Display != 0 {
+		t.Errorf("facing pages: %s", dump(doc))
 	}
 }
 

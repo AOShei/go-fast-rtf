@@ -23,9 +23,11 @@
 // (the shape property fHorizRule) is a thematic_break with Origin native.
 //
 // Everything the file contains is extracted. RTF's display declarations,
-// hidden text (\v, on the run or through a style) and a shape's fHidden,
-// are reported as gofastcore.DisplayHidden; nothing else about visibility
-// is judged.
+// hidden text (\v, on the run or through a style), a shape's fHidden and
+// a header or footer the document's settings switch off, are reported as
+// gofastcore.DisplayHidden; nothing else about visibility is judged.
+// Headers come before the body's blocks and footers after them, each text
+// once.
 //
 // A document that declares \fromhtml1 (HTML mail as Outlook stores it,
 // [MS-OXRTFEX]) has its HTML de-encapsulated and handed to Options.Child

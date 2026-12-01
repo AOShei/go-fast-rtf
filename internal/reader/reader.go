@@ -89,6 +89,10 @@ type group struct {
 	style   *style    // the style being defined, in the style sheet
 	kids    []*strbuf // where the text of the next child groups goes
 	kidN    int
+	// facingp (a document property) and titlepg (a section property), as
+	// groups scope them: a \sectd in a header's text resets them only
+	// there.
+	facingp, titlepg bool
 }
 
 // strbuf collects plain text up to a bound. A buffer of limit 0 takes
@@ -255,6 +259,11 @@ type reader struct {
 	// cuts are the fixed bounds of this library that left content out,
 	// each reported once, on the part that lost it.
 	cuts []capCut
+
+	// The running headers and footers, each text once (furniture), and
+	// the settings that switch some off.
+	headers, footers []gofastcore.Block
+	furnished        map[furnitureKey]*furnished
 
 	// code builds the text of the run of code paragraphs that ends the
 	// body at block codeAt (joinCode).
@@ -847,6 +856,7 @@ func (r *reader) symbol(s byte) {
 // finish puts together the document once the input is read.
 func (r *reader) finish() {
 	r.body.end()
+	r.placeFurniture()
 	part := r.part
 	r.metadata()
 	hasText, hasImage := false, false
@@ -1094,6 +1104,90 @@ func (r *reader) add(b gofastcore.Block) {
 	if r.textCut || r.cfg.DropBody {
 		return
 	}
+	cost := blockCost(&b)
+	if r.joinCode(&b, cost) {
+		return
+	}
+	if !r.cfg.Text.Take(cost) {
+		r.textCut = true
+		return
+	}
+	r.part.Blocks = append(r.part.Blocks, b)
+}
+
+// furnitureKey is a header's or footer's text block by its kind and text.
+type furnitureKey struct {
+	kind gofastcore.Kind
+	text string
+}
+
+// furnished is where a header's or footer's text block is, and whether a
+// header or footer that has it is shown.
+type furnished struct {
+	at    int
+	shown bool
+}
+
+// furniture keeps a block of a running header or footer. Headers come
+// before the body and footers after it, each text once however many
+// sections repeat it, as go-fast-ooxml, go-fast-msbin and go-fast-odf give
+// them. A text that only headers or footers the document's settings
+// switch off have is hidden (placeFurniture). A picture or a note is given
+// each time a header or footer has it, hidden if that one is off, as
+// go-fast-msbin gives them.
+func (r *reader) furniture(f *flow, b gofastcore.Block) {
+	if r.textCut || r.cfg.DropBody {
+		return
+	}
+	list := &r.headers
+	if f.kind == flowFooter {
+		list = &r.footers
+	}
+	text := b.Kind == gofastcore.KindHeader || b.Kind == gofastcore.KindFooter
+	if text {
+		key := furnitureKey{b.Kind, b.Text}
+		if seen := r.furnished[key]; seen != nil {
+			seen.shown = seen.shown || !f.off
+			return
+		}
+		if r.furnished == nil {
+			r.furnished = map[furnitureKey]*furnished{}
+		}
+		r.furnished[key] = &furnished{at: len(*list), shown: !f.off}
+	} else if f.off {
+		b.SetDisplayWhole(gofastcore.DisplayHidden)
+	}
+	if !r.cfg.Text.Take(blockCost(&b)) {
+		r.textCut = true
+		return
+	}
+	*list = append(*list, b)
+}
+
+// placeFurniture puts the headers before the body's blocks and the
+// footers after them, the texts that no header or footer shown has
+// hidden.
+func (r *reader) placeFurniture() {
+	if len(r.headers)+len(r.footers) == 0 {
+		return
+	}
+	for k, seen := range r.furnished {
+		if seen.shown {
+			continue
+		}
+		list := r.headers
+		if k.kind == gofastcore.KindFooter {
+			list = r.footers
+		}
+		list[seen.at].SetDisplayWhole(gofastcore.DisplayHidden)
+	}
+	blocks := make([]gofastcore.Block, 0, len(r.headers)+len(r.part.Blocks)+len(r.footers))
+	blocks = append(append(append(blocks, r.headers...), r.part.Blocks...), r.footers...)
+	r.part.Blocks = blocks
+}
+
+// blockCost is what a block takes from the text budget.
+func blockCost(b *gofastcore.Block) int {
 	cost := gofastcore.BlockCost + len(b.Text) + len(b.Marker)
 	for _, s := range b.Spans {
 		cost += len(s.Href)
@@ -1111,14 +1205,7 @@ func (r *reader) add(b gofastcore.Block) {
 			cost += len(c.Href)
 		}
 	}
-	if r.joinCode(&b, cost) {
-		return
-	}
-	if !r.cfg.Text.Take(cost) {
-		r.textCut = true
-		return
-	}
-	r.part.Blocks = append(r.part.Blocks, b)
+	return cost
 }
 
 // joinCode makes a paragraph of code that follows one one block with it,

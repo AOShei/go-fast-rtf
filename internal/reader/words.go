@@ -209,6 +209,12 @@ func (r *reader) word(t token.Token) {
 		g.c.font = r.deff
 	case "par":
 		r.par(g)
+	case "facingp":
+		g.facingp = on
+	case "titlepg":
+		g.titlepg = on
+	case "sectd":
+		g.titlepg = false
 	case "sect", "page", "column":
 		if g.flow != nil && g.buf == nil && g.dest == dBody {
 			if g.flow.t.Len() > 0 {
@@ -359,6 +365,16 @@ func (r *reader) word(t token.Token) {
 			kind = flowFooter
 		}
 		f := &flow{r: r, kind: kind}
+		// A header of left pages shows only with \facingp, one of the
+		// first page only with \titlepg in its section: otherwise the
+		// document's settings switch it off, as go-fast-ooxml and
+		// go-fast-msbin read Word's.
+		switch name[len(name)-1] {
+		case 'l':
+			f.off = !g.facingp
+		case 'f':
+			f.off = !g.titlepg
+		}
 		g.flow, g.buf, g.dest, g.p = f, nil, dBody, defaultPara()
 		g.onClose = f.end
 	case "bkmkstart":

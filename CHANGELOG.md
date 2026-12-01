@@ -4,6 +4,21 @@
 
 Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
 
+- **Headers first, footers last, each text once** (audit R7), as
+  go-fast-ooxml, go-fast-msbin and go-fast-odf give them: each
+  `\header*` and `\footer*` group gave its blocks where it stood, so
+  footers came at the top of the body and every section repeated its
+  header. A header or footer the document's settings switch off (a
+  left-page one without `\facingp`, a first-page one without `\titlepg`
+  in its section) is declared hidden unless a header shown has the same
+  text, as ooxml and msbin declare Word's; pictures and field codes in a
+  header are given each time, hidden with a switched-off one, as msbin
+  gives them. Section properties are scoped by groups, so the `\sectd`
+  Word writes in a header's text does not switch off the section's
+  first-page header. Corpus: 4 dev, 220 bench files and 1 held-out file
+  change: the order everywhere; 11 headers and 15 footers repeated by
+  sections are given once; 8 headers, 4 footers and 47 `PAGE` field
+  codes of left-page or first-page furniture are hidden.
 - **List numbers are computed where `\listtext` is absent** (B13): the
   label Word shows, from the list table and the overrides, with core's
   `label` and the numbering go-fast-ooxml and go-fast-msbin use for

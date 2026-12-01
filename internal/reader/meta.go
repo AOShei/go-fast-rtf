@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/AOShei/go-fast-core"
+	"github.com/AOShei/go-fast-core/fieldcode"
 )
 
 // displayOf returns what the file declares about the display of text with
@@ -230,13 +231,17 @@ func (r *reader) openField(g *group) {
 		if code == "" {
 			return
 		}
+		// Every field is counted by its own instruction, a field nested
+		// in another's instruction too, as go-fast-msbin and
+		// go-fast-ooxml count it. The parent's type is its own first
+		// word, so the nested field written into it is not counted again.
+		r.fieldWarnings(code)
 		if f.inInstr && f.parent != nil {
 			for _, c := range "{ " + code + " }" {
 				f.parent.instr.addRune(c)
 			}
 			return
 		}
-		r.fieldWarnings(code)
 		top := r.top()
 		if top.flow == nil {
 			return
@@ -285,17 +290,14 @@ func (r *reader) openEntry(g *group, name string) {
 	}
 }
 
-// fieldWarnings counts fields that refer outside the file or run
-// something.
+// fieldWarnings counts a field that refers outside the file or asks
+// another program for data, by its type as core's fieldcode reads it, the
+// same in .doc, .docx and .rtf.
 func (r *reader) fieldWarnings(code string) {
-	words := fieldWords(code)
-	if len(words) == 0 {
-		return
-	}
-	switch strings.ToUpper(words[0]) {
-	case "INCLUDEPICTURE", "INCLUDETEXT", "INCLUDE", "LINK", "IMPORT":
+	switch fieldcode.KindOf(fieldcode.Type(code)) {
+	case fieldcode.External:
 		r.external++
-	case "DDE", "DDEAUTO":
+	case fieldcode.Active:
 		r.active++
 	}
 }

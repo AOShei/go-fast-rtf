@@ -35,6 +35,15 @@ func FuzzExtract(f *testing.F) {
 		wrap(`{\object\objemb{\*\objclass Excel.Sheet.12}{\*\objdata ` + ole1("Excel.Sheet.12", cfbtest.Compound(map[string][]byte{"Package": []byte("PK\x03\x04")})) + `}{\result r}}` +
 			`{\object\objemb{\*\objdata ` + ole1("Word.Document.8", cfbtest.Compound(map[string][]byte{"WordDocument": []byte("d")})) + `}}` +
 			`{\object\objemb{\*\objdata ` + ole1("Equation.3", cfbtest.Compound(map[string][]byte{"Equation Native": {1}})) + `}}\par`),
+		// Styles that declare kinds and formatting, symbol fonts, list
+		// numbers computed from the list table, furniture with a table
+		// and WordArt, linked pictures and a shape's hyperlink.
+		`{\rtf1{\fonttbl{\f1\fcharset2 Symbol;}{\f2 Wingdings;}}{\stylesheet{\s1\b Title;}{\s2\sbasedon1 Plain Text;}{\*\cs3\i\sbasedon3 c;}{\s4 Horizontal Line;}}` +
+			`{\*\listtable{\list{\listlevel\levelnfc4\levelstartat2{\leveltext\'03\'00.\'01;}\f1}{\listlevel\levelnfc23{\leveltext\'01\u-3913 ?;}\f2}\listid7}}` +
+			`{\*\listoverridetable{\listoverride\listid7\listoverridecount1{\lfolevel\listoverridestartat\levelstartat5}\ls1}}` +
+			`\pard\s1 T\par\pard\s2  a\par\pard\s2 b\par\pard\s4\par\pard\ls1 x{\f1 a\'b7}\par\pard\ls1\ilvl1 y\par}`,
+		wrap(`\facingp\sectd\titlepg{\headerl\trowd\cellx9\pard\intbl a\cell\row}{\headerf{\shp{\*\shpinst{\sp{\sn gtextUNICODE}{\sv W}}{\sp{\sn pibFlags}{\sv 10}}` +
+			`{\sp{\sn pihlShape}{\sv {\*\hl{\hlsrc http://x/}{\hlloc #y}}}}}}\sectd}{\footer f\par}\pard b{\pict{\*\picprop{\sp{\sn gtextUNICODE}{\sv V}}}\wmetafile8 01}\par`),
 	} {
 		f.Add([]byte(s))
 	}

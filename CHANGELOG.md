@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-Pins go-fast-core v0.1.33 (after v0.1.31; v0.1.32 before it on this
-branch). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
+Pins go-fast-core v0.1.33 (after v0.1.31, the release's; v0.1.32 came
+between). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 
@@ -37,6 +37,15 @@ already be all its rows.
   references to files or addresses outside the document; nothing was
   fetched", where this library wrote "2, not counting hyperlinks; nothing
   was fetched". The number does not change.
+- Over the corpus with spans on and off, against main before these
+  changes: 69 dev files of 70 and all 24 held-out files give the same
+  output; one dev file changes only in the wording of
+  `input.external_reference`. Of 1,253 other RTF files (bench documents
+  and RTF bodies taken from .msg files), six change in that wording
+  alone, with the same numbers, and two of those also give `Image.Href`:
+  9 of 13 pictures in one, 1 of 1 in the other. Nothing else changes:
+  no file has a `LINK` field showing a linked object, and the order of
+  shapes' pictures and text boxes changes in none.
 - **Field types are read by core's `fieldcode`** (`Type`, `KindOf`), as
   go-fast-msbin reads them in a .doc file and go-fast-ooxml in a .docx
   file, so the same document raises the same `input.external_reference`

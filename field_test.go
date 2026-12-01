@@ -173,3 +173,36 @@ func TestImageHrefBudget(t *testing.T) {
 		t.Errorf("%d images under a 64 KB budget, warnings %+v", n, doc.Parts[0].Warnings)
 	}
 }
+
+// TestLinkFieldWithObject checks core's counting rule: a LINK field
+// together with the linked object it shows is one place, as go-fast-msbin
+// and go-fast-ooxml count it; either alone is one, and an embedded object
+// does not change the field's count.
+func TestLinkFieldWithObject(t *testing.T) {
+	obj := func(kind string) string {
+		return `{\object\` + kind + `\objw100\objh100{\*\objclass Excel.Sheet.8}{\result 42}}`
+	}
+	link := func(result string) string {
+		return `{\field{\*\fldinst LINK Excel.Sheet.8 "C:\\\\a.xls" "Sheet1!R1C1" \\a \\f 0}{\fldrslt ` + result + `}}`
+	}
+	for _, c := range []struct {
+		name string
+		body string
+		ext  int
+	}{
+		{"LINK and linked object", link(obj("objlink")), 1},
+		{"LINK and automatic link", link(obj("objautlink")), 1},
+		{"two of them", link(obj("objlink")) + link(obj("objautlink")), 2},
+		{"LINK alone", link("42"), 1},
+		{"linked object alone", obj("objlink"), 1},
+		{"LINK and embedded object", link(obj("objemb")), 1},
+		{"object after the field", link("42") + obj("objlink"), 2},
+		{"INCLUDETEXT and linked object", `{\field{\*\fldinst INCLUDETEXT "a.doc"}{\fldrslt ` + obj("objlink") + `}}`, 2},
+		{"LINK nested in a result", `{\field{\*\fldinst IF 1 = 1}{\fldrslt ` + link(obj("objlink")) + `}}`, 1},
+	} {
+		doc := extract(t, wrap(`\pard A `+c.body+`\par`), nil)
+		if ext, _ := fieldCounts(t, doc); ext != c.ext {
+			t.Errorf("%s: external %d, want %d\n%s", c.name, ext, c.ext, dump(doc))
+		}
+	}
+}

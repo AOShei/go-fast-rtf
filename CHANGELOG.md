@@ -7,6 +7,12 @@ branch). Of v0.1.33's changes, `Image.Href`, `ExternalReferenceMessage`
 and rule 10 bear on this library (below); a table's header rows could
 already be all its rows.
 
+- **A `LINK` field and the linked object it shows count once** in
+  `input.external_reference` (core's counting rule: a field together with
+  the linked object it shows is one place), as go-fast-msbin and
+  go-fast-ooxml count them; they counted twice. An object linked outside
+  a `LINK` field, and a `LINK` field without one, count once each, as
+  before.
 - **`Image.Href`** (core v0.1.33): a picture in a `HYPERLINK` field's
   result (`\pict`, `\shppict`, a shape's picture), which is itself the
   link, carries the field's address (`#anchor` for `\l`), with or

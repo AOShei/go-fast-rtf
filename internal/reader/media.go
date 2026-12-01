@@ -463,6 +463,12 @@ func (r *reader) endObject(o *object) {
 	switch o.kind {
 	case "objlink", "objautlink":
 		r.external++
+		// The fields whose results show it are one place with it.
+		for _, f := range r.fields {
+			if f.inResult {
+				f.linked = true
+			}
+		}
 	case "objocx":
 		r.active++
 	}

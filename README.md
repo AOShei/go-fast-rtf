@@ -5,8 +5,8 @@ into the shared go-fast document model,
 [`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.4.3 (2026-11-30).** Built on go-fast-core v0.1.31
-(schema 0.2).
+**Status: v0.4.3 (2026-11-30), the last release.** The main branch is
+built on go-fast-core v0.2.0 (schema 0.3); see [CHANGELOG.md](CHANGELOG.md).
 
 **Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory):
 
@@ -192,7 +192,7 @@ This library has no codes of its own. `rtf.unread_content` and `rtf.control_char
 | `Limits.MaxTextBytes` | 256 MiB (core) | text of blocks, cells, markers and link targets, with `BlockCost` and `CellCost`, shared with embedded documents; the body is cut off at the limit with `limit.exceeded` |
 | `Limits.MaxDecodedBytes` | 1 GiB | picture bytes kept with `ImagesData`, embedded object data and encapsulated HTML handed to `Options.Child`, shared with embedded documents; past it, pictures have no data and objects are listed, not read |
 | `Extractor.MaxGroupDepth` | 1024 | nesting of groups; deeper groups are not read, with `limit.exceeded` |
-| `Limits.MaxDepth` | 4 (core) | nesting of embedded documents |
+| `Limits.MaxDepth` | 4 (core) | nesting of embedded documents; an object past it is listed with `limit.exceeded` (core's `ExtractChild`) |
 
 Smaller fixed bounds: a field instruction or index entry holds 32 KiB, a
 metadata item 64 KiB, the generator (`\*\generator`) 4 KiB, a document

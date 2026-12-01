@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Pins go-fast-core v0.2.0 (schema 0.3), after v0.1.34.
+
+- **Schema 0.3.** Documents say `schema_version` 0.3. Of core v0.2.0's
+  changes, these bear on this library: the stored kind `generator` is
+  gone (below); `-stored=generator` is now an error listing the kinds;
+  an embedded object past `Limits.MaxDepth` is listed with
+  `limit.exceeded` (error), no longer `child.not_extracted`; `Validate`
+  rejects a `Continued` block that follows one of its kind in its part,
+  which this library never writes. `part.no_text` was already info.
+
 - **The generator is metadata only** (core v0.2.0's rule; audit R8):
   `\*\generator` gives `Metadata.Application` and no longer a stored
   block of kind `generator`, which core v0.2.0 removes; no other go-fast

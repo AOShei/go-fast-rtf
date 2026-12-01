@@ -30,7 +30,8 @@ func TestStoredFlag(t *testing.T) {
 		{[]string{"-stored=markup_comment"}, false, []string{"markup_comment"}, false},
 		{[]string{"-stored=field_code,macro"}, false, []string{"field_code", "macro"}, false},
 		{[]string{"-stored=field_code+after_end"}, false, []string{"field_code", "after_end"}, false},
-		{[]string{"-stored=generator,custom_property"}, false, []string{"generator", "custom_property"}, false},
+		{[]string{"-stored=document_variable,custom_property"}, false, []string{"document_variable", "custom_property"}, false},
+		{[]string{"-stored=generator"}, false, nil, true}, // core v0.2.0 removed the kind
 		{[]string{"-stored=bogus"}, false, nil, true},
 		{[]string{"-stored=field_code,bogus"}, false, nil, true},
 		{[]string{"-stored=,"}, false, nil, true},

@@ -45,7 +45,7 @@ func TestParagraphs(t *testing.T) {
 	if len(bs) != 2 || bs[0].Text != "Hello world." || bs[1].Text != "Second\nline\ttab" {
 		t.Fatalf("got %s", dump(doc))
 	}
-	if doc.Source.Format != "rtf" || doc.SchemaVersion != "0.2" {
+	if doc.Source.Format != "rtf" || doc.SchemaVersion != "0.3" {
 		t.Fatalf("source %+v schema %s", doc.Source, doc.SchemaVersion)
 	}
 }

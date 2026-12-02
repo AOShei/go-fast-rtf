@@ -18,6 +18,40 @@
   for byte the same standard output, standard error and exit status as
   before. `FuzzExtract` now also reads each input at a text limit it is
   given, and has this case as a seed.
+- **`\'hh` escapes are put a run at a time, with the text around
+  them.** The reader gathered printable ASCII within one token of
+  text; each character of a `\'hh` escape, and any other character the
+  code page gives, still went to the paragraph's text on its own. It
+  now gathers every character that is written as it is (not a control
+  character, a soft hyphen, a ligature or a line separator) across the
+  tokens of text and escapes that follow one another, and puts them
+  before any other token is read or any other character is put, so the
+  characters keep their order. In a paragraph the first character of a
+  run is put on its own, settling the span and the paragraph; the rest
+  is one `Append`. A stored string takes the run whole, cut before the
+  first character that does not fit, as before. Deleted text is still
+  cut a character at a time, and the length of the text is checked as
+  it was after each character: before each token while a run is held,
+  the run is put first if the text could reach the limit with it.
+  Measured with the processor's instruction counter, library only, one
+  worker, base and head in turns, best of four rounds: the 1,250 bench
+  documents take 12.8% fewer instructions (13.2% with spans), 0.6%
+  fewer allocations and 0.8% more bytes; the corpus's 94 RTF files
+  (best of five rounds) take the same instructions (-0.1%, +0.0% with
+  spans), 1.6% fewer allocations and 0.9% more bytes. By code page,
+  over the bench documents (three rounds): Cyrillic (1251, 142
+  documents) -23.1%, Central European (1250, 334) -2.1%, Western
+  (1252, 321) -0.5%, Chinese, Japanese and Korean (17) -2.2%, the rest
+  (436, with no `\ansicpg` in their first 400 bytes, or Mac) -5.4%.
+  The bytes are a buffer of 256 bytes in each document's reader, and
+  of 4,096 bytes for a document with a longer run. Over the corpus
+  (held-out files run and counted only) and the bench documents, as
+  JSON with spans and without, as Markdown and text (with furniture,
+  stored data and children), with pictures' data, and with text limits
+  of 7 to 20,000 bytes, the output is byte for byte the same. The test
+  that reads its inputs both ways now has escapes in many code pages,
+  stored strings and deletions cut inside a run, and leading spaces,
+  read at text limits 23 bytes apart.
 
 - **Text is put a run at a time.** The reader gathered printable ASCII
   from the code-page decoder and gave it to the paragraph's text one

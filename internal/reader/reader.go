@@ -120,15 +120,23 @@ func (s *strbuf) addRune(r rune) {
 	s.b = appendRune(s.b, r)
 }
 
-// addASCII appends printable ASCII as addRune would, one byte at a time:
-// what fits in the bound is taken, and the text is cut after it.
-func (s *strbuf) addASCII(t []byte) {
+// addRun appends a run of characters, in UTF-8, as addRune would one
+// character at a time: the characters that fit in the bound are taken,
+// and the text is cut before the first that does not. A run has no
+// ligature (see plainRune), so each character takes the bytes it has.
+func (s *strbuf) addRun(t []byte) {
 	if !s.full {
-		n := min(len(t), max(s.limit-len(s.b), 0))
-		s.b = append(s.b, t[:n]...)
-		if t = t[n:]; len(t) == 0 {
+		room := max(s.limit-len(s.b), 0)
+		if len(t) <= room {
+			s.b = append(s.b, t...)
 			return
 		}
+		n := room
+		for n > 0 && !utf8.RuneStart(t[n]) {
+			n--
+		}
+		s.b = append(s.b, t[:n]...)
+		t = t[n:]
 		s.full = true
 	}
 	s.lost += int64(len(t))
@@ -236,8 +244,12 @@ type reader struct {
 	endAt        int64
 	trailingData bool
 
-	dec      charset.PageDecoder
-	ascii    []byte // printable ASCII decoded and not yet put; see putASCII
+	dec charset.PageDecoder
+	// inRun says a run of characters is being gathered (see emitChar):
+	// its first is put, and pend holds the rest, in UTF-8, until putRun.
+	inRun    bool
+	pend     []byte
+	pend0    [256]byte // pend's first store, which most runs fit in
 	ucLeft   int32
 	hiSurr   rune
 	unmapped map[int]int // replacements by code page; see miss
@@ -329,6 +341,7 @@ func Read(ctx context.Context, src io.Reader, cfg Config) (*gofastcore.Document,
 		r.opts = &gofastcore.Options{}
 	}
 	r.body = &flow{r: r, kind: flowBody}
+	r.pend = r.pend0[:0]
 	defer r.lex.Release()
 	if err := r.run(); err != nil {
 		return nil, err
@@ -345,7 +358,17 @@ func (r *reader) top() *group { return &r.stack[len(r.stack)-1] }
 
 func (r *reader) run() error {
 	n := 0
-	for !r.textCut && !r.stop {
+	for {
+		// A run of characters is put before the token after it is read
+		// when the text could reach the limit with it, as each character
+		// put on its own would: reading stops at the end of the token
+		// where the text is cut.
+		if r.inRun && (r.textCut || r.stop || r.runMayCut()) {
+			r.putRun()
+		}
+		if r.textCut || r.stop {
+			break
+		}
 		if n++; n&4095 == 0 {
 			if err := r.ctx.Err(); err != nil {
 				return err
@@ -353,6 +376,11 @@ func (r *reader) run() error {
 		}
 		r.lex.KeepBin = r.keepBin()
 		t := r.lex.Next()
+		if r.inRun && t.Kind != token.Text && t.Kind != token.Hex {
+			// Text and \'hh escapes are gathered across tokens; any other
+			// token puts the run first.
+			r.putRun()
+		}
 		if t.Kind == token.EOF {
 			break
 		}
@@ -721,23 +749,16 @@ func (r *reader) text(data []byte) {
 		return
 	}
 	cp := r.codePage()
-	// Printable ASCII, which most text is, is gathered as the decoder
-	// gives it and put a run at a time (putASCII). Any other character
-	// puts the run first, so that the characters keep their order.
 	emit := func(c rune, ok bool) {
-		if ok && c >= ' ' && c < 0x7F {
-			r.ascii = append(r.ascii, byte(c))
+		// Printable ASCII in a run, most text, without the call.
+		if c >= ' ' && c < 0x7F && r.inRun && len(r.pend) < cap(r.pend) && ok {
+			r.pend = append(r.pend, byte(c))
 			return
 		}
-		r.putASCII()
-		if !ok {
-			r.miss(cp)
-		}
-		r.put(c)
+		r.emitChar(c, ok, cp)
 	}
 	for _, b := range data {
 		if b == '\t' {
-			r.putASCII()
 			r.flushBytes()
 			r.put('\t')
 			continue
@@ -748,49 +769,98 @@ func (r *reader) text(data []byte) {
 		}
 		r.dec.Byte(cp, b, emit)
 	}
-	r.putASCII()
 }
 
-// charByChar, set by a test, makes putASCII put one character at a time,
-// as text did before it gathered runs (TestRunsAsCharacters).
+// charByChar, set by a test, makes emitChar put one character at a time,
+// as the reader did before it gathered runs (TestRunsAsCharacters).
 var charByChar bool
 
-// putASCII puts the printable ASCII gathered in r.ascii, as put would
-// one character at a time, and empties it.
-func (r *reader) putASCII() {
-	s := r.ascii
+// maxRun bounds the bytes of a run held before they are put: pend's
+// store once runs outgrow pend0.
+const maxRun = 4096
+
+// emitChar puts a character the code-page decoder gives, of text or of a
+// \'hh escape. Most text is characters put as they are (plainRune): a
+// run of them, across the tokens of text and escapes that follow one
+// another, is put at once. In a paragraph the first is put on its own,
+// which settles the paragraph and the span as each character would; the
+// rest are gathered in r.pend and put by putRun, before any other
+// character is put and before any token but text and escapes is read
+// (run). So the characters keep their order and go where they would have
+// gone. For a stored string (a group's buf), the run is gathered whole.
+func (r *reader) emitChar(c rune, ok bool, cp int) {
+	if !ok || !plainRune(c) || charByChar {
+		if !ok {
+			r.miss(cp)
+		}
+		r.put(c)
+		return
+	}
+	if !r.inRun {
+		if r.top().buf == nil {
+			r.put(c) // the first of the run, on its own
+			r.inRun = true
+			return
+		}
+		if r.hiSurr != 0 {
+			r.hiSurr = 0
+			r.put1(unmapped)
+		}
+		r.inRun = true
+	} else if cap(r.pend)-len(r.pend) < utf8.UTFMax {
+		if cap(r.pend) >= maxRun {
+			r.putRun()
+			r.inRun = true // the character is still in the run
+		} else {
+			// Past pend0, a store of maxRun at once.
+			r.pend = append(make([]byte, 0, maxRun), r.pend...)
+		}
+	}
+	r.pend = utf8.AppendRune(r.pend, c)
+}
+
+// plainRune says whether put1 would add c as it is, and core's blocktext
+// write it as it is, one byte of text for each of its bytes: not a
+// control character or a soft hyphen (put1), not a ligature (written as
+// letters), not a line or paragraph separator (a line end), not white
+// space other than a space (held back, see flow.addRun).
+func plainRune(c rune) bool {
+	if c < 0x7F {
+		return c >= ' '
+	}
+	return c >= 0xA0 && c != 0xAD && c != 0x2028 && c != 0x2029 &&
+		(c < 0xFB00 || c > 0xFB06) && (c < 0xD800 || c >= 0xE000) && c <= 0x10FFFF
+}
+
+// putRun puts the characters of the run gathered (in a paragraph, those
+// after its first), as put would one at a time, and ends the run.
+func (r *reader) putRun() {
+	r.inRun = false
+	s := r.pend
 	if len(s) == 0 {
 		return
 	}
-	r.ascii = s[:0]
-	if charByChar {
-		for _, c := range s {
-			r.put(rune(c))
-		}
-		return
-	}
-	if r.hiSurr != 0 {
-		r.hiSurr = 0
-		r.put1(unmapped)
-	}
+	r.pend = s[:0]
 	g := r.top()
 	if g.buf != nil {
-		g.buf.addASCII(s)
+		g.buf.addRun(s)
 		return
 	}
 	if g.flow == nil || g.dest != dBody || r.cfg.DropBody {
 		return
 	}
-	g.flow.addASCII(s, g)
+	g.flow.addRun(s, g)
 }
 
-func (r *reader) emitDecoded(cp int) func(rune, bool) {
-	return func(c rune, ok bool) {
-		if !ok {
-			r.miss(cp)
-		}
-		r.put(c)
+// runMayCut says whether the run gathered could take the text past the
+// limit, when put: a run puts no more bytes in the paragraph's text than
+// it has (see plainRune).
+func (r *reader) runMayCut() bool {
+	g := r.top()
+	if g.buf != nil || g.flow == nil || g.dest != dBody || r.cfg.DropBody || g.c.deleted {
+		return false
 	}
+	return int64(g.flow.t.Len()+len(r.pend)) > r.cfg.Text.Left()
 }
 
 // dropped says that text read in g is not kept: the body gives no
@@ -826,7 +896,7 @@ func (r *reader) hex(b byte) {
 		return
 	}
 	cp := r.codePage()
-	r.dec.Byte(cp, b, r.emitDecoded(cp))
+	r.dec.Byte(cp, b, func(c rune, ok bool) { r.emitChar(c, ok, cp) })
 }
 
 // flushBytes ends a run of bytes: a lead byte left alone is not decoded.
@@ -858,8 +928,12 @@ func (r *reader) bin(t token.Token) {
 	}
 }
 
-// put sends one character to where the current group's text goes.
+// put sends one character to where the current group's text goes, after
+// the run being gathered (emitChar).
 func (r *reader) put(c rune) {
+	if r.inRun {
+		r.putRun()
+	}
 	if r.hiSurr != 0 {
 		r.hiSurr = 0
 		r.put1(unmapped)
@@ -868,6 +942,9 @@ func (r *reader) put(c rune) {
 }
 
 func (r *reader) put1(c rune) {
+	if r.inRun {
+		r.putRun()
+	}
 	if c < 0x20 && c != '\t' && c != '\n' || c >= 0x7F && c < 0xA0 {
 		r.removed++
 		return

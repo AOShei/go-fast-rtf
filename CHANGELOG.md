@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0
 
 Pins go-fast-core v0.2.2 (schema 0.3), after v0.1.34 (v0.2.0 and
 v0.2.1 came between).

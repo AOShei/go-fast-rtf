@@ -263,7 +263,9 @@ gofastrtf -format markdown -exclude-display docs/
 
 `-format` (`json`, the default, `markdown` or `text`), `-images`,
 `-spans`, `-max-group-depth`, `-max-decoded-bytes`, `-max-text-bytes`,
-`-quiet`, `-o`, `-version`; `gofastrtf -h` lists them. The render
+`-quiet`, `-o`, `-version`; `gofastrtf -h` lists them. An object
+embedded in a document is read if it is an RTF file; anything else is
+listed only (`child.unsupported`): the umbrella command `gofast` of [go-fast](https://github.com/AOShei/go-fast) reads documents with files of other formats in them. The render
 flags are the same in every go-fast command and affect Markdown and text
 only; JSON always has everything:
 

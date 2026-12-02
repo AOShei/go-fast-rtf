@@ -120,6 +120,20 @@ func (s *strbuf) addRune(r rune) {
 	s.b = appendRune(s.b, r)
 }
 
+// addASCII appends printable ASCII as addRune would, one byte at a time:
+// what fits in the bound is taken, and the text is cut after it.
+func (s *strbuf) addASCII(t []byte) {
+	if !s.full {
+		n := min(len(t), max(s.limit-len(s.b), 0))
+		s.b = append(s.b, t[:n]...)
+		if t = t[n:]; len(t) == 0 {
+			return
+		}
+		s.full = true
+	}
+	s.lost += int64(len(t))
+}
+
 // runeBytes is the number of bytes appendRune writes for c.
 func runeBytes(c rune) int {
 	if l := gofastcore.Ligature(c); l != "" {
@@ -223,6 +237,7 @@ type reader struct {
 	trailingData bool
 
 	dec      charset.PageDecoder
+	ascii    []byte // printable ASCII decoded and not yet put; see putASCII
 	ucLeft   int32
 	hiSurr   rune
 	unmapped map[int]int // replacements by code page; see miss
@@ -706,8 +721,23 @@ func (r *reader) text(data []byte) {
 		return
 	}
 	cp := r.codePage()
+	// Printable ASCII, which most text is, is gathered as the decoder
+	// gives it and put a run at a time (putASCII). Any other character
+	// puts the run first, so that the characters keep their order.
+	emit := func(c rune, ok bool) {
+		if ok && c >= ' ' && c < 0x7F {
+			r.ascii = append(r.ascii, byte(c))
+			return
+		}
+		r.putASCII()
+		if !ok {
+			r.miss(cp)
+		}
+		r.put(c)
+	}
 	for _, b := range data {
 		if b == '\t' {
+			r.putASCII()
 			r.flushBytes()
 			r.put('\t')
 			continue
@@ -716,8 +746,42 @@ func (r *reader) text(data []byte) {
 			r.removed++
 			continue
 		}
-		r.dec.Byte(cp, b, r.emitDecoded(cp))
+		r.dec.Byte(cp, b, emit)
 	}
+	r.putASCII()
+}
+
+// charByChar, set by a test, makes putASCII put one character at a time,
+// as text did before it gathered runs (TestRunsAsCharacters).
+var charByChar bool
+
+// putASCII puts the printable ASCII gathered in r.ascii, as put would
+// one character at a time, and empties it.
+func (r *reader) putASCII() {
+	s := r.ascii
+	if len(s) == 0 {
+		return
+	}
+	r.ascii = s[:0]
+	if charByChar {
+		for _, c := range s {
+			r.put(rune(c))
+		}
+		return
+	}
+	if r.hiSurr != 0 {
+		r.hiSurr = 0
+		r.put1(unmapped)
+	}
+	g := r.top()
+	if g.buf != nil {
+		g.buf.addASCII(s)
+		return
+	}
+	if g.flow == nil || g.dest != dBody || r.cfg.DropBody {
+		return
+	}
+	g.flow.addASCII(s, g)
 }
 
 func (r *reader) emitDecoded(cp int) func(rune, bool) {

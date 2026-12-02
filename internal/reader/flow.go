@@ -119,6 +119,37 @@ func (f *flow) add(c rune, g *group) {
 	}
 }
 
+// addASCII appends printable ASCII with the properties of group g, as
+// add would one character at a time: the span and the paragraph are
+// settled by the first character, and the rest is one Append.
+func (f *flow) addASCII(s []byte, g *group) {
+	if g.c.deleted {
+		// Deleted text is cut a character at a time (add).
+		for _, c := range s {
+			f.add(rune(c), g)
+		}
+		return
+	}
+	f.add(rune(s[0]), g)
+	s = s[1:]
+	if len(s) == 0 {
+		return
+	}
+	// add checks the length of the text after each character. It grows
+	// with each one but where the white space held at the start of the
+	// paragraph is dropped, at the first character after it: the longest
+	// it was is after the spaces the run starts with, or at its end.
+	before, lead := f.t.Len(), 0
+	for lead < len(s) && s[lead] == ' ' {
+		lead++
+	}
+	f.t.Append(s, blocktext.Keep)
+	left := f.r.cfg.Text.Left()
+	if int64(f.t.Len()) > left || lead > 0 && int64(before+lead) > left {
+		f.r.textCut = true
+	}
+}
+
 // begin starts the text of a paragraph with properties p. RTF writes its
 // white space as it stands: the text is kept, cleaned and its ligatures
 // written as letters by core's blocktext. A paragraph of the body in a

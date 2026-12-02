@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
 - **Text is put a run at a time.** The reader gathered printable ASCII
   from the code-page decoder and gave it to the paragraph's text one
   character at a time; it now gathers each run and gives it in one

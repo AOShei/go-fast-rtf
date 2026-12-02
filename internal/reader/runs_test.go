@@ -13,14 +13,15 @@ import (
 )
 
 // TestRunsAsCharacters checks that the characters of text and \'hh
-// escapes put a run at a time (emitChar, putRun) give the document that
-// putting them one at a time gives: with and without spans, and with text
-// budgets that cut the document at many places, so that the check of the
-// text's length after each character is covered (flow.addRun, and the
-// check before each token in run), as is the cut of stored strings at
-// their bound (strbuf.addRun). The inputs are made here and, when the
-// public corpus is there (GOFAST_CORPUS, or ../.testdata/corpus), its dev
-// set's RTF files.
+// escapes put a run at a time (emitChar, putRun), and runs of ASCII taken
+// as they are (text, PageDecoder.ASCII), give the document that decoding
+// every byte and putting the characters one at a time gives: with and
+// without spans, and with text budgets that cut the document at many
+// places, so that the check of the text's length after each character is
+// covered (flow.addRun, and the check before each token in run), as is the
+// cut of stored strings at their bound (strbuf.addRun). The inputs are
+// made here and, when the public corpus is there (GOFAST_CORPUS, or
+// ../.testdata/corpus), its dev set's RTF files.
 func TestRunsAsCharacters(t *testing.T) {
 	head := `{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\froman\fcharset0 Times;}{\f1\fnil\fcharset128 MS Mincho;}` +
 		`{\f2\fnil\fcharset204 Cyr;}{\f3\fnil\fcharset161 Greek;}{\f4\fnil\fcharset2 Symbol;}}` +
@@ -51,6 +52,12 @@ func TestRunsAsCharacters(t *testing.T) {
 		// Stored strings, cut at their bound inside a character: an
 		// author of a comment (1,024 bytes), a style name (512).
 		"stored": []byte(head + `{\stylesheet{\s7\f2 x` + strings.Repeat(`\'cf`, 700) + `;}}\pard\s7 a {\*\atnid x}{\*\atnauthor\f2 x` + strings.Repeat(`\'cf\'f0`, 600) + `}{\*\annotation\pard\f2 \'cf\'f0 note\par}b\par}`),
+		// Bytes of a double-byte code page in text, not escaped, with
+		// ASCII after a lead byte (a trail byte) and after a whole
+		// character; code pages that change between runs of ASCII; and a
+		// code page that does not read ASCII as ASCII (UTF-16).
+		"raw":    []byte(head + "\\pard\\f1 \x82\xa0abc\x82xyz\x93\xfa\\f0 abc\\f1 de\\f2 fg\\f1 \x82\\par}"),
+		"utf16":  []byte(`{\rtf1\ansi\ansicpg1200\deff0{\fonttbl{\f0\fnil Arial;}}\pard abc \'41\'00 def\par\pard xyz\par}`),
 		"header": []byte(head + `{\header \pard\f2 \'cf\'f0\'e8 \'e2\par}{\footnote\pard\f2 \'cf\'f0 \'e8\par}\pard {\field{\*\fldinst HYPERLINK "http://x/\'e9"}{\fldrslt caf\'e9 \'e8}}\par}`),
 	}
 	// Ligatures in Mac Roman (\'de, \'df): a run does not take them; in

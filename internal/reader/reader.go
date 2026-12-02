@@ -757,7 +757,30 @@ func (r *reader) text(data []byte) {
 		}
 		r.emitChar(c, ok, cp)
 	}
-	for _, b := range data {
+	for i := 0; i < len(data); {
+		b := data[i]
+		if b >= ' ' && b < 0x7F && !charByChar && r.dec.ASCII(cp) {
+			// A run of printable ASCII that the decoder would give back
+			// byte for byte: each byte goes where emit would put it,
+			// with no call to Byte, and as much of the run as pend has
+			// room for is appended at once.
+			j := i + 1
+			for j < len(data) && data[j] >= ' ' && data[j] < 0x7F {
+				j++
+			}
+			for i < j {
+				if r.inRun && len(r.pend) < cap(r.pend) {
+					n := min(j-i, cap(r.pend)-len(r.pend))
+					r.pend = append(r.pend, data[i:i+n]...)
+					i += n
+					continue
+				}
+				r.emitChar(rune(data[i]), true, cp)
+				i++
+			}
+			continue
+		}
+		i++
 		if b == '\t' {
 			r.flushBytes()
 			r.put('\t')
@@ -772,7 +795,9 @@ func (r *reader) text(data []byte) {
 }
 
 // charByChar, set by a test, makes emitChar put one character at a time,
-// as the reader did before it gathered runs (TestRunsAsCharacters).
+// as the reader did before it gathered runs, and text give every byte to
+// the decoder, as it did before it took runs of ASCII as they are
+// (TestRunsAsCharacters).
 var charByChar bool
 
 // maxRun bounds the bytes of a run held before they are put: pend's

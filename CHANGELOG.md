@@ -85,6 +85,47 @@
   with files of other formats in them. Library commands hand embedded
   files only to the extractors they already import, one way
   (go-fast-core's README, Dependencies). Documentation only.
+- **Runs of ASCII in text are taken as they are.** A token of text gave
+  each byte to the code page's decoder (`charset.PageDecoder.Byte`),
+  which gave it back. Where go-fast-core v0.2.4's `PageDecoder.ASCII`
+  says the decoder would give printable ASCII back as it is (no
+  character half read, a code page that reads ASCII as ASCII: all but
+  UTF-16 and ISO-2022-JP), a run of such bytes now goes straight to the
+  run of text gathered (as much of it at once as there is room for),
+  with no call per byte; any other byte goes to the decoder as before.
+  `TestRunsAsCharacters` compares the documents with those read by
+  giving every byte to the decoder and putting every character on its
+  own, with new inputs: bytes of a double-byte code page in text, not
+  escaped, with ASCII after a lead byte; code pages that change between
+  runs; UTF-16. Library only, with the processor's instruction counter
+  in process, one worker, the collector held off (`GOGC=off`,
+  `GOMEMLIMIT=3GiB`), before and after in turns, best of 6 (both on
+  core v0.2.4): the 1,250 bench documents 21.12 to 20.54 billion
+  instructions (-2.73%; -2.65% with the collector); the corpus's 94 RTF
+  files -2.16% (its 70 dev files -2.16%; held-out files run and counted
+  only).
+- **Pins go-fast-core v0.2.4; the command writes JSON with
+  `Document.AppendJSON`** (core's README, JSON) in place of a
+  `json.Encoder`, with the same options (no HTML escaping; indented by
+  two spaces for one input, one line per document for several) and the
+  same newline after each document. The JSON is appended to one buffer,
+  reused from one document to the next and let go after a document that
+  leaves it larger than 64 MiB: between documents the command keeps at
+  most that much, as much as the largest JSON written so far (2.5 MiB,
+  indented, for the largest of the files below).
+- For both changes above, the output is the same byte for byte: over the
+  corpus's RTF files, the bench documents and the fixtures (1,344 files,
+  held-out files run and counted only), as JSON with one input and with
+  several, each with spans and without, and as Markdown with one input
+  and with several, standard output, standard error and the exit status
+  are those of the command before. Measured with the instruction counter
+  over the whole process (every thread), the command over the 1,344
+  files as JSON with `GOMAXPROCS=1`, the code before, the code before
+  with only core v0.2.4, and both changes in turns, best of 5: 24.92 to
+  23.18 billion instructions (-7.0%); core v0.2.4 alone +0.4%, within
+  the 0.8% by which the runs of one build differ. Peak resident memory,
+  least of 5 runs: 21.0 to 21.8 MiB, where the runs of one build differ
+  by up to 4 MiB.
 
 ## v0.5.0
 

@@ -329,39 +329,111 @@ func (p *pict) word(name string, v int32) bool {
 	return true
 }
 
-func hexVal(c byte) (byte, bool) {
-	switch {
-	case c >= '0' && c <= '9':
-		return c - '0', true
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10, true
-	case c >= 'A' && c <= 'F':
-		return c - 'A' + 10, true
+// notHex marks, in hexDigit, a byte that is not a hexadecimal digit.
+const notHex = 0xFF
+
+// hexDigit is the value of each byte as a hexadecimal digit, or notHex.
+var hexDigit = func() (t [256]byte) {
+	for c := range t {
+		t[c] = notHex
 	}
-	return 0, false
+	for c := '0'; c <= '9'; c++ {
+		t[c] = byte(c - '0')
+	}
+	for c := 'a'; c <= 'f'; c++ {
+		t[c] = byte(c-'a') + 10
+		t[c-'a'+'A'] = byte(c-'a') + 10
+	}
+	return t
+}()
+
+// isHex is 1 for a hexadecimal digit and 0 for any other byte.
+var isHex = func() (t [256]uint8) {
+	for c, v := range hexDigit {
+		if v != notHex {
+			t[c] = 1
+		}
+	}
+	return t
+}()
+
+// hexData decodes the hexadecimal digits in data, skipping any other
+// byte, and appends the bytes they make to out while it holds fewer than
+// keep. A byte whose first digit ends data is completed at the next
+// call: *odd says one is begun, *half holds its first digit. It returns
+// the number of bytes decoded, kept or not, and whether one was not
+// kept.
+func hexData(data []byte, out *[]byte, keep int64, half *byte, odd *bool) (n int64, cut bool) {
+	buf, h, o := *out, *half, *odd
+	i := 0
+	// While there is room, decode: two digits side by side at a time,
+	// and a digit at a time where a byte is begun or anything else is
+	// between them.
+	for i < len(data) && int64(len(buf)) < keep {
+		if !o && i+1 < len(data) {
+			a, b := hexDigit[data[i]], hexDigit[data[i+1]]
+			if a|b < 0x10 {
+				buf = append(buf, a<<4|b)
+				h = a
+				n++
+				i += 2
+				continue
+			}
+		}
+		v := hexDigit[data[i]]
+		i++
+		switch {
+		case v == notHex:
+		case !o:
+			h, o = v, true
+		default:
+			buf = append(buf, h<<4|v)
+			o = false
+			n++
+		}
+	}
+	*out = buf
+	if i < len(data) {
+		// No more room: the digits left are counted, and the state set as
+		// decoding them would set it.
+		rest := data[i:]
+		d := 0
+		for _, c := range rest {
+			d += int(isHex[c])
+		}
+		if d > 0 {
+			total := d
+			if o {
+				total++
+			}
+			n += int64(total / 2)
+			cut = total >= 2
+			// The first digit of the last byte begun: the last digit
+			// when the count is odd, else the one before it, which is
+			// *half itself when that byte was begun before rest.
+			switch {
+			case total%2 == 1:
+				h = lastHex(rest, 1)
+			case d >= 2:
+				h = lastHex(rest, 2)
+			}
+			o = total%2 == 1
+		}
+	}
+	*half, *odd = h, o
+	return n, cut
 }
 
-// hexData decodes hexadecimal digits into data, keeping at most keep
-// bytes. It returns the number of bytes decoded.
-func hexData(data []byte, out *[]byte, keep int64, half *byte, odd *bool) (n int64, cut bool) {
-	for _, c := range data {
-		v, ok := hexVal(c)
-		if !ok {
-			continue
-		}
-		if !*odd {
-			*half, *odd = v, true
-			continue
-		}
-		*odd = false
-		n++
-		if int64(len(*out)) < keep {
-			*out = append(*out, *half<<4|v)
-		} else {
-			cut = true
+// lastHex is the value of the k-th hexadecimal digit from the end of
+// data, which has at least k.
+func lastHex(data []byte, k int) byte {
+	for i := len(data) - 1; ; i-- {
+		if v := hexDigit[data[i]]; v != notHex {
+			if k--; k == 0 {
+				return v
+			}
 		}
 	}
-	return n, cut
 }
 
 func (p *pict) hex(data []byte) {

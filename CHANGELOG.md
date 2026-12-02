@@ -19,6 +19,31 @@
   to 4,071,738) are the same. The whole command over the 94 files
   takes 7.8% fewer instructions (158.1 to 145.7 million).
 
+- **Pictures' and objects' hexadecimal data is decoded with a
+  table.** Each digit went through a switch, and once the kept bytes
+  reached their limit every digit was still decoded to count the
+  bytes. Digits are now looked up in a 256-entry table, two at a time
+  where they are side by side; past the limit the digits left are only
+  counted, and the state of a byte begun at the end of a token is set
+  as decoding would set it. Bytes that are not digits are skipped, as
+  before. `TestHexData` and `FuzzHexData` compare it with the old
+  decoder on data cut anywhere, with odd counts, other bytes between
+  digits and the limit reached at any digit. Measured as above, after
+  the change before it: over the 94 files, 13.7% less time (6.795 to
+  5.864 ms; 26.1% less than before both) and 1.6% fewer instructions
+  (134.22 to 132.11 million; 7.1% fewer than before both), the time
+  going mostly to branches the table does without; over the 63 files
+  without picture or object data, the same (+0.2% time, -0.7%
+  instructions). Allocations and bytes are the same. The whole command
+  over the 94 files takes 1.6% fewer instructions (145.7 to 143.3
+  million; 9.3% fewer than before both). With both changes, over the
+  94 files, the 4,696 inputs of the fuzz corpora (the repository's and
+  Go's cache of this module's targets) and 240 made-up files with
+  pictures and objects (odd digit counts, other bytes between digits,
+  data past the limit), as JSON, JSON with pictures' data and Markdown
+  with spans, the command gives byte for byte the same standard
+  output, standard error and exit status as before.
+
 ## v0.6.0
 
 - **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.

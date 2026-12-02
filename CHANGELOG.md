@@ -3,6 +3,22 @@
 ## Unreleased
 
 - **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.
+- **Fixed: a panic at the text limit with a header or footer switched
+  off.** A header or footer's text was remembered, to be hidden later if
+  only headers the document's settings switch off have it (a left-page
+  one without `\facingp`, a first-page one without `\titlepg`), before
+  the text budget was asked for it. When the budget was spent, the block
+  was left out but still remembered, and placing the headers and footers
+  panicked with `index out of range`. It is now remembered only once it
+  is kept. Output is otherwise the same: over the corpus's 94 RTF files
+  (held-out files run and counted only) and the 1,250 bench documents,
+  as JSON with spans and without, Markdown (with and without furniture,
+  stored data and children), text, pictures' data, and text limits of 7,
+  50, 233, 300, 1,000, 2,000 and 20,000 bytes, the command gives byte
+  for byte the same standard output, standard error and exit status as
+  before. `FuzzExtract` now also reads each input at a text limit it is
+  given, and has this case as a seed.
+
 - **Text is put a run at a time.** The reader gathered printable ASCII
   from the code-page decoder and gave it to the paragraph's text one
   character at a time; it now gathers each run and gives it in one

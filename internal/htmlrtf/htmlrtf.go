@@ -93,13 +93,14 @@ func Extract(ctx context.Context, src io.Reader, limit int64, maxDepth int) (Res
 	// whether to go on.
 	content := func() bool { return res.Found }
 	n := 0
+	var t token.Token
 	for {
 		if n++; n&4095 == 0 {
 			if err := ctx.Err(); err != nil {
 				return Result{}, err
 			}
 		}
-		t := lex.Next()
+		lex.Next(&t)
 		if t.Kind == token.EOF {
 			break
 		}

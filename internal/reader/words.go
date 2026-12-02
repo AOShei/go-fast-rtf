@@ -84,7 +84,7 @@ func specialChar(name string) (rune, bool) {
 }
 
 // word reads a control word.
-func (r *reader) word(t token.Token) {
+func (r *reader) word(t *token.Token) {
 	g := r.top()
 	name, v, has := t.Name, t.Param, t.HasParam
 	r.flushBytes()

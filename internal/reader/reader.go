@@ -358,6 +358,7 @@ func (r *reader) top() *group { return &r.stack[len(r.stack)-1] }
 
 func (r *reader) run() error {
 	n := 0
+	var t token.Token
 	for {
 		// A run of characters is put before the token after it is read
 		// when the text could reach the limit with it, as each character
@@ -375,7 +376,7 @@ func (r *reader) run() error {
 			}
 		}
 		r.lex.KeepBin = r.keepBin()
-		t := r.lex.Next()
+		r.lex.Next(&t)
 		if r.inRun && t.Kind != token.Text && t.Kind != token.Hex {
 			// Text and \'hh escapes are gathered across tokens; any other
 			// token puts the run first.
@@ -394,7 +395,7 @@ func (r *reader) run() error {
 			continue
 		}
 		if r.ended {
-			r.afterEnd(t)
+			r.afterEnd(&t)
 			continue
 		}
 		switch t.Kind {
@@ -403,7 +404,7 @@ func (r *reader) run() error {
 		case token.Close:
 			r.close()
 		case token.Word:
-			r.word(t)
+			r.word(&t)
 		case token.Symbol:
 			r.symbol(t.Sym)
 		case token.Text:
@@ -411,7 +412,7 @@ func (r *reader) run() error {
 		case token.Hex:
 			r.hex(t.Sym)
 		case token.Bin:
-			r.bin(t)
+			r.bin(&t)
 		}
 	}
 	if err := r.lex.Err(); err != nil && r.lex.Read == 0 {
@@ -564,7 +565,7 @@ func (r *reader) skipGroup() {
 // DOS end-of-file mark) are ignored: when nothing else follows the brace
 // there is neither a stored block nor a warning. There is no threshold on
 // how much else may follow; any other byte counts.
-func (r *reader) afterEnd(t token.Token) {
+func (r *reader) afterEnd(t *token.Token) {
 	switch t.Kind {
 	case token.Text:
 		for _, b := range t.Data {
@@ -936,7 +937,7 @@ func (r *reader) flushBytes() {
 }
 
 // bin reads the data of \binN.
-func (r *reader) bin(t token.Token) {
+func (r *reader) bin(t *token.Token) {
 	if r.ucLeft > 0 {
 		r.ucLeft--
 		return

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Text is put a run at a time.** The reader gathered printable ASCII
+  from the code-page decoder and gave it to the paragraph's text one
+  character at a time; it now gathers each run and gives it in one
+  `Append`, settling the span and the paragraph once for the run. Any
+  other character (`\'hh`, `\uN`, a tab) puts the run before it, so the
+  characters keep their order, and the length of the text is checked as
+  it was after each character. Measured with the processor's
+  instruction counter, library only, one worker, base and head in turns,
+  best of four rounds: the 1,250 bench documents take 5.2% fewer
+  instructions (5.7% with spans), 3.3% fewer allocations and 0.2% fewer
+  bytes; the corpus's 94 RTF files 5.4% fewer instructions (5.8% with
+  spans). Over the corpus (held-out files run and counted only) and the
+  bench documents, as JSON with spans and without, as Markdown, with
+  pictures' data, and with text limits of 7 to 20,000 bytes, the output
+  is byte for byte the same. A test reads its inputs, and the corpus's
+  dev files, both ways and compares the documents.
+
 - **Pins go-fast-core v0.2.3.** The command uses core's
   `Document.Remarks` (the line on standard error naming a document's
   warnings of severity error) and `PointToGofast` (the message of an

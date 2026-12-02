@@ -1246,22 +1246,27 @@ func (r *reader) furniture(f *flow, b gofastcore.Block) {
 		list = &r.footers
 	}
 	text := b.Kind == gofastcore.KindHeader || b.Kind == gofastcore.KindFooter
+	var key furnitureKey
 	if text {
-		key := furnitureKey{b.Kind, b.Text}
+		key = furnitureKey{b.Kind, b.Text}
 		if seen := r.furnished[key]; seen != nil {
 			seen.shown = seen.shown || !f.off
 			return
 		}
-		if r.furnished == nil {
-			r.furnished = map[furnitureKey]*furnished{}
-		}
-		r.furnished[key] = &furnished{at: len(*list), shown: !f.off}
 	} else if f.off {
 		b.SetDisplayWhole(gofastcore.DisplayHidden)
 	}
 	if !r.cfg.Text.Take(blockCost(&b)) {
 		r.textCut = true
 		return
+	}
+	// Where the text is only once it is in the list: a block cut at the
+	// text limit is not there for placeFurniture to hide.
+	if text {
+		if r.furnished == nil {
+			r.furnished = map[furnitureKey]*furnished{}
+		}
+		r.furnished[key] = &furnished{at: len(*list), shown: !f.off}
 	}
 	*list = append(*list, b)
 }

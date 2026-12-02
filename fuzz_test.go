@@ -13,7 +13,8 @@ import (
 )
 
 // FuzzExtract checks that no input makes the extractor panic, run away or
-// break the contract of the shared model.
+// break the contract of the shared model, also at a small text budget
+// (limit, when not 0), where reading is cut.
 func FuzzExtract(f *testing.F) {
 	for _, s := range []string{
 		wrap(`\pard Hello {\b world}\par`),
@@ -45,20 +46,26 @@ func FuzzExtract(f *testing.F) {
 		wrap(`\facingp\sectd\titlepg{\headerl\trowd\cellx9\pard\intbl a\cell\row}{\headerf{\shp{\*\shpinst{\sp{\sn gtextUNICODE}{\sv W}}{\sp{\sn pibFlags}{\sv 10}}` +
 			`{\sp{\sn pihlShape}{\sv {\*\hl{\hlsrc http://x/}{\hlloc #y}}}}}}\sectd}{\footer f\par}\pard b{\pict{\*\picprop{\sp{\sn gtextUNICODE}{\sv V}}}\wmetafile8 01}\par`),
 	} {
-		f.Add([]byte(s))
+		f.Add([]byte(s), uint16(0))
 	}
-	f.Fuzz(func(t *testing.T, b []byte) {
+	// A left-page header without \facingp cut at the text budget.
+	f.Add([]byte(furnitureCutInput), uint16(233))
+	f.Fuzz(func(t *testing.T, b []byte, limit uint16) {
 		// An input that takes this long is a bug: crash, so that the
 		// fuzzer keeps it.
 		timer := time.AfterFunc(5*time.Second, func() { panic(fmt.Sprintf("slow input: %q", b)) })
 		defer timer.Stop()
-		for _, opts := range []*gofastcore.Options{
+		all := []*gofastcore.Options{
 			{Spans: true, Images: gofastcore.ImagesData, Limits: gofastcore.Limits{MaxTextBytes: 1 << 20, MaxDecodedBytes: 1 << 20}},
 			{Images: gofastcore.ImagesNone, Child: func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
 				return nil, gofastcore.ErrUnsupported
 			}},
 			{Child: (&capture{}).child, Limits: gofastcore.Limits{MaxDecodedBytes: 1 << 16}},
-		} {
+		}
+		if limit != 0 {
+			all = append(all, &gofastcore.Options{Spans: true, Limits: gofastcore.Limits{MaxTextBytes: int64(limit)}})
+		}
+		for _, opts := range all {
 			doc, err := (&Extractor{MaxGroupDepth: 64}).Extract(context.Background(), bytes.NewReader(b), int64(len(b)), opts)
 			if err != nil {
 				continue

@@ -68,3 +68,36 @@ func TestHeldBlocksBounded(t *testing.T) {
 		t.Errorf("allocated %d MB for %d KB of input under a 64 KB text budget", got>>20, len(src)>>10)
 	}
 }
+
+// TestFurnitureCutAtBudget checks that a header the document's settings
+// switch off (a left-page one without \facingp) that does not fit in the
+// text budget is left out, not remembered where it would have been: that
+// panicked with an index out of range when the headers and footers were
+// placed.
+func TestFurnitureCutAtBudget(t *testing.T) {
+	src := furnitureCutInput
+	full := extract(t, src, nil)
+	if bs := full.Parts[0].Blocks; len(bs) != 3 || bs[0].Kind != gofastcore.KindHeader || bs[0].Display != gofastcore.DisplayHidden {
+		t.Fatalf("without a limit: %s", dump(full))
+	}
+	// Each budget from none to the whole text: at some of them the footer
+	// fits and the left-page header after it does not.
+	cut := false
+	for n := 1; n <= 400; n++ {
+		doc := extract(t, src, &gofastcore.Options{Limits: gofastcore.Limits{MaxTextBytes: int64(n)}})
+		var header, footer bool
+		for _, b := range doc.Parts[0].Blocks {
+			header = header || b.Kind == gofastcore.KindHeader
+			footer = footer || b.Kind == gofastcore.KindFooter
+		}
+		cut = cut || footer && !header
+	}
+	if !cut {
+		t.Error("no budget held the footer but not the header")
+	}
+}
+
+// furnitureCutInput is a footer and then a left-page header without
+// \facingp, which is hidden: at a text budget that holds the footer but
+// not the header, the header is cut.
+var furnitureCutInput = `{\rtf1\ansi{\footer \pard Page foot\par}{\headerl \pard Left page head\par}\pard Body text\par}`

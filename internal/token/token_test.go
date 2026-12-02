@@ -16,7 +16,8 @@ func all(src string, keep int64) []Token {
 	l.KeepBin = keep
 	var out []Token
 	for {
-		t := l.Next()
+		var t Token
+		l.Next(&t)
 		if t.Kind == EOF {
 			return out
 		}
@@ -78,8 +79,9 @@ func FuzzLexer(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		l := New(strings.NewReader(string(b)))
 		l.KeepBin = 16
+		var tok Token
 		for i := 0; i <= len(b)+1; i++ {
-			tok := l.Next()
+			l.Next(&tok)
 			if tok.Kind == EOF {
 				return
 			}
@@ -87,7 +89,7 @@ func FuzzLexer(f *testing.F) {
 				t.Fatalf("token of %d bytes", len(tok.Data))
 			}
 		}
-		if l.Next().Kind != EOF {
+		if l.Next(&tok); tok.Kind != EOF {
 			t.Fatalf("more tokens than bytes")
 		}
 	})

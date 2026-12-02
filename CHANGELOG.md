@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **The lexer reads each token into one its reader holds.** `Next`
+  returned a 64-byte `Token` by value, copied from `bin` to
+  `controlFast` to `control` to `Next` and on to the reader for every
+  token. `Next(t *Token)` now sets the caller's token in place; the
+  readers keep one token for the whole document, and `bin` costs any
+  word other than `\bin` one test of its name. Measured in the
+  library (`Extract`, default options), one thread pinned to one CPU,
+  base and head in turns: over the corpus's 94 RTF files (70 dev and
+  24 held-out files, the held-out ones run and counted only; the
+  1,250 bench documents are no longer on disk), 14.4% less time
+  (median of eight rounds, 7.933 to 6.795 ms) and 5.6% fewer
+  instructions (median of three, 142.25 to 134.22 million); over the
+  63 dev files with no picture or object data, 11.8% less time and
+  9.7% fewer instructions. Allocations (18,468) and bytes (4,071,791
+  to 4,071,738) are the same. The whole command over the 94 files
+  takes 7.8% fewer instructions (158.1 to 145.7 million).
+
 ## v0.6.0
 
 - **Requires Go 1.26** (was 1.25), the oldest Go release still supported, as every module of the series now does (go-fast-core's README, Series conventions: the minimum follows Go's supported releases). CI tests Go 1.26 and the latest stable release.

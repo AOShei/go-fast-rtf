@@ -35,7 +35,7 @@ const (
 	maxText = 4096
 )
 
-// Token is one token. Data is valid until the next call of Next.
+// Token is one token. Its Data is valid until the next call of Next.
 type Token struct {
 	Kind     Kind
 	Name     string // Word: the name; "" for a word no reader of this module looks for
@@ -184,9 +184,10 @@ func (l *Lexer) unread() {
 	l.Read--
 }
 
-// Next returns the next token. At the end of the input it returns a token
-// of Kind EOF, and keeps doing so.
-func (l *Lexer) Next() Token {
+// Next reads the next token into t, which it sets whole. The caller
+// holds t, so that the token is not copied from call to call. At the end
+// of the input it gives a token of Kind EOF, and keeps doing so.
+func (l *Lexer) Next(t *Token) {
 	for {
 		start := l.pos
 		if l.dash {
@@ -196,22 +197,26 @@ func (l *Lexer) Next() Token {
 			start = l.pos - 1
 		} else {
 			if l.pos >= l.end && !l.fill() {
-				return Token{Kind: EOF}
+				*t = Token{Kind: EOF}
+				return
 			}
 			c := l.buf[l.pos]
 			switch c {
 			case '{':
 				l.pos++
 				l.Read++
-				return Token{Kind: Open}
+				*t = Token{Kind: Open}
+				return
 			case '}':
 				l.pos++
 				l.Read++
-				return Token{Kind: Close}
+				*t = Token{Kind: Close}
+				return
 			case '\\':
 				l.pos++
 				l.Read++
-				return l.control()
+				l.control(t)
+				return
 			case '\r', '\n':
 				l.pos++
 				l.Read++
@@ -238,7 +243,8 @@ func (l *Lexer) Next() Token {
 		}
 		l.Read += int64(i - l.pos)
 		l.pos = i
-		return Token{Kind: Text, Data: l.buf[start:i]}
+		*t = Token{Kind: Text, Data: l.buf[start:i]}
+		return
 	}
 }
 
@@ -264,20 +270,19 @@ var delim = [256]bool{'{': true, '}': true, '\\': true, '\r': true, '\n': true}
 // name of 32 letters, a sign, 10 digits and a space, with room to spare.
 const fastWindow = 64
 
-func (l *Lexer) control() Token {
-	if l.end-l.pos >= fastWindow {
-		if t, ok := l.controlFast(); ok {
-			return t
-		}
+// control reads what follows a backslash into t.
+func (l *Lexer) control(t *Token) {
+	if l.end-l.pos < fastWindow || !l.controlFast(t) {
+		l.controlSlow(t)
 	}
-	return l.controlSlow()
 }
 
 // controlFast reads a control word, a control symbol or an escape after
 // the backslash from the window by index, as controlSlow reads it byte
-// by byte. ok is false, and nothing is read, where what it reads runs
-// past the window before the input ends: controlSlow reads it then.
-func (l *Lexer) controlFast() (t Token, ok bool) {
+// by byte. It reports false, and reads nothing, where what it reads runs
+// past the window before the input ends: controlSlow reads it then,
+// setting the whole of t.
+func (l *Lexer) controlFast(t *Token) bool {
 	b, i, end := l.buf, l.pos, l.end
 	c := b[i]
 	if !isLetter(c) {
@@ -286,35 +291,38 @@ func (l *Lexer) controlFast() (t Token, ok bool) {
 			h1, ok1 := hexVal(b[i+1])
 			h2, ok2 := hexVal(b[i+2])
 			if !ok1 || !ok2 {
-				return Token{}, false // a damaged escape: as controlSlow has it
+				return false // a damaged escape: as controlSlow has it
 			}
 			l.pos += 3
 			l.Read += 3
-			return Token{Kind: Hex, Sym: h1<<4 | h2}, true
+			*t = Token{Kind: Hex, Sym: h1<<4 | h2}
+			return true
 		case '\r', '\n':
 			l.pos++
 			l.Read++
-			return Token{Kind: Word, Name: "par"}, true
+			*t = Token{Kind: Word, Name: "par"}
+			return true
 		}
 		l.pos++
 		l.Read++
-		return Token{Kind: Symbol, Sym: c}, true
+		*t = Token{Kind: Symbol, Sym: c}
+		return true
 	}
 	j := i + 1
 	for j < end && isLetter(b[j]) {
 		j++
 	}
 	if j == end && !l.eof {
-		return Token{}, false
+		return false
 	}
-	t = Token{Kind: Word, Name: wordName(b[i:min(j, i+maxName)])}
+	*t = Token{Kind: Word, Name: wordName(b[i:min(j, i+maxName)])}
 	done := func(at int) {
 		l.Read += int64(at - l.pos)
 		l.pos = at
 	}
 	if j == end {
 		done(j) // the input ends after the name
-		return t, true
+		return true
 	}
 	k := j
 	neg := false
@@ -324,13 +332,13 @@ func (l *Lexer) controlFast() (t Token, ok bool) {
 			neg = true
 			k++
 		case k+1 == end && !l.eof:
-			return Token{}, false
+			return false
 		default:
 			// The '-' is text, the byte before pos, kept in the window
 			// for the next token.
 			done(k + 1)
 			l.dash = true
-			return t, true
+			return true
 		}
 	}
 	m := k
@@ -343,7 +351,7 @@ func (l *Lexer) controlFast() (t Token, ok bool) {
 			m++
 		}
 		if m == end && !l.eof {
-			return Token{}, false
+			return false
 		}
 		if m-k > maxDigits {
 			v = 1 << 40 // clamped below
@@ -354,21 +362,24 @@ func (l *Lexer) controlFast() (t Token, ok bool) {
 		t.Param, t.HasParam = clamp32(v), true
 		if m == end {
 			done(m) // the input ends after the number
-			return l.bin(t), true
+			l.bin(t)
+			return true
 		}
 	}
 	if b[m] == ' ' {
 		m++ // the space that ends a control word is part of it
 	}
 	done(m)
-	return l.bin(t), true
+	l.bin(t)
+	return true
 }
 
-// controlSlow reads what follows a backslash byte by byte.
-func (l *Lexer) controlSlow() Token {
+// controlSlow reads what follows a backslash byte by byte into t.
+func (l *Lexer) controlSlow(t *Token) {
 	c, ok := l.readByte()
 	if !ok {
-		return Token{Kind: EOF}
+		*t = Token{Kind: EOF}
+		return
 	}
 	if !isLetter(c) {
 		switch c {
@@ -377,25 +388,31 @@ func (l *Lexer) controlSlow() Token {
 			for i := 0; i < 2; i++ {
 				d, ok := l.readByte()
 				if !ok {
-					return Token{Kind: EOF}
+					*t = Token{Kind: EOF}
+					return
 				}
 				h, ok := hexVal(d)
 				if !ok {
 					// A damaged escape: what follows is read as text.
 					l.unread()
 					if i == 0 {
-						return Token{Kind: Symbol, Sym: '\''}
+						*t = Token{Kind: Symbol, Sym: '\''}
+						return
 					}
-					return Token{Kind: Hex, Sym: v}
+					*t = Token{Kind: Hex, Sym: v}
+					return
 				}
 				v = v<<4 | h
 			}
-			return Token{Kind: Hex, Sym: v}
+			*t = Token{Kind: Hex, Sym: v}
+			return
 		case '\r', '\n':
 			// A backslash before a line end is \par.
-			return Token{Kind: Word, Name: "par"}
+			*t = Token{Kind: Word, Name: "par"}
+			return
 		}
-		return Token{Kind: Symbol, Sym: c}
+		*t = Token{Kind: Symbol, Sym: c}
+		return
 	}
 	l.name[0] = c
 	n := 1
@@ -412,9 +429,9 @@ func (l *Lexer) controlSlow() Token {
 			n++
 		}
 	}
-	t := Token{Kind: Word, Name: wordName(l.name[:n])}
+	*t = Token{Kind: Word, Name: wordName(l.name[:n])}
 	if !ok {
-		return t
+		return
 	}
 	neg := false
 	if c == '-' {
@@ -429,7 +446,7 @@ func (l *Lexer) controlSlow() Token {
 			// The '-' is text, the byte before pos, kept in the window
 			// for the next token.
 			l.dash = true
-			return t
+			return
 		}
 	}
 	if isDigit(c) {
@@ -453,13 +470,14 @@ func (l *Lexer) controlSlow() Token {
 		}
 		t.Param, t.HasParam = clamp32(v), true
 		if !ok {
-			return l.bin(t)
+			l.bin(t)
+			return
 		}
 	}
 	if c != ' ' {
 		l.unread()
 	}
-	return l.bin(t)
+	l.bin(t)
 }
 
 func clamp32(v int64) int32 {
@@ -472,14 +490,21 @@ func clamp32(v int64) int32 {
 	return int32(v)
 }
 
-// bin reads the data of \binN, which follows the word directly.
-func (l *Lexer) bin(t Token) Token {
+// bin reads the data of \binN, which follows the word directly, when t,
+// a word just read, is \bin: it makes t a token of Kind Bin. The test of
+// the name is all that it costs any other word.
+func (l *Lexer) bin(t *Token) {
 	if t.Name != "bin" {
-		return t
+		return
 	}
-	n := int64(max(t.Param, 0))
+	l.readBin(t)
+}
+
+// readBin reads the data of \binN into out.
+func (l *Lexer) readBin(out *Token) {
+	n := int64(max(out.Param, 0))
 	keep := min(n, max(l.KeepBin, 0))
-	out := Token{Kind: Bin}
+	*out = Token{Kind: Bin}
 	read := int64(0)
 	if keep > 0 {
 		data := make([]byte, 0, min(keep, 1<<20))
@@ -505,7 +530,6 @@ func (l *Lexer) bin(t Token) Token {
 		read += take
 	}
 	out.BinLen = read
-	return out
 }
 
 // names are the names of the control words that the readers of this

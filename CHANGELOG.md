@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.0
+
+- **Every embedded object says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the body, and its `{\object ...}` group's bytes in the file (`Loc.Offset`/`Length`). HTML that the file encapsulates (`\fromhtml`) gives the body only: it is gathered from groups throughout the file. Not yet: the object's `\result` picture naming its document. Pins go-fast-core v0.4.1.
+- **The command writes embedded objects as documents of their own with `-children=separate`**, each after its file, with its `source.origin`; in text and Markdown its first line names it and its parent. `TestObjects`, `TestChildrenFlag`.
+- Over the shared corpus's RTF files (dev and held-out, held-out run and counted only): output the same but for the origins; 16 of 19 embedded documents have their group's bytes (the others: encapsulated HTML).
+
 ## v0.8.0
 
 - **Every block has its place in the file, `Loc.Offset` and `Loc.Length`**, so that a passage can be cited by its bytes and shown where it stands, as go-fast-html and go-fast-email place theirs (the source-traceability audit: RTF blocks had no place but a bookmark, 11%). A paragraph runs from the token that gives it its first character to the end of the one that ends it; a table over its paragraphs, and each row in `Table.RowLocs` (new); a footnote or comment over its paragraphs; a field's instruction note and a picture over their groups; a thematic break at the `\par` that ends it, or by the group of Word's horizontal-line shape; a cell with no text at the token that ends it. The lexer gives where each token begins past the line ends before it (`token.Lexer.Start`). **Changes output**: blocks gain `loc`, tables `row_locs`; nothing else changes.

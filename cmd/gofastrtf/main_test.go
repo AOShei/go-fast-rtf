@@ -120,6 +120,28 @@ func TestChildrenFlag(t *testing.T) {
 	if !strings.Contains(got, "Outer shown") || strings.Contains(got, "[child 1") || strings.Contains(got, "Inner words") {
 		t.Errorf("-children=false: %q", got)
 	}
+	// -children=separate: the inner file is a document of its own, after
+	// the outer one, naming itself and its parent; in JSON its origin is
+	// the \object group.
+	out.Reset()
+	if code := run(context.Background(), []string{"-format", "text", "-children=separate", path}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if got = out.String(); !strings.Contains(got, "[child 1: inner.rtf in outer.rtf]") || !strings.Contains(got, "Inner words") {
+		t.Errorf("-children=separate: %q", got)
+	}
+	out.Reset()
+	if code := run(context.Background(), []string{"-children=separate", path}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	var child gofastcore.Document
+	if len(lines) != 2 || json.Unmarshal([]byte(lines[1]), &child) != nil {
+		t.Fatalf("separate JSON: %q", out.String())
+	}
+	if o := child.Source.Origin; o == nil || o.Path != "1" || o.Part != 1 || !strings.HasPrefix(src[o.Loc.Offset:], `{\object`) {
+		t.Errorf("child origin %+v", o)
+	}
 }
 
 func TestExcludeDisplayFlag(t *testing.T) {

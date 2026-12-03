@@ -30,6 +30,9 @@ type Config struct {
 	// DropBody: the body gives no blocks, because the document's content
 	// was read another way (the HTML it encapsulates).
 	DropBody bool
+	// Base is where the stream begins in the file: blocks' offsets are in
+	// the file's bytes.
+	Base int64
 }
 
 // chr holds the character properties.
@@ -95,6 +98,8 @@ type group struct {
 	// groups scope them: a \sectd in a header's text resets them only
 	// there.
 	facingp, titlepg bool
+	// at is where the group's opening brace is in the file.
+	at int64
 }
 
 // strbuf collects plain text up to a bound. A buffer of limit 0 takes
@@ -189,13 +194,17 @@ type style struct {
 }
 
 type reader struct {
-	ctx   context.Context
-	cfg   Config
-	opts  *gofastcore.Options
-	lex   *token.Lexer
-	doc   *gofastcore.Document
-	part  *gofastcore.Part
-	store *gofastcore.Part
+	ctx context.Context
+	cfg Config
+	// tokFrom and tokTo are where the token being read begins and ends in
+	// the file: a paragraph's place runs from the token that gives it its
+	// first character to the end of the one that ends it.
+	tokFrom, tokTo int64
+	opts           *gofastcore.Options
+	lex            *token.Lexer
+	doc            *gofastcore.Document
+	part           *gofastcore.Part
+	store          *gofastcore.Part
 
 	stack []group
 	skip  int // groups being skipped, when above zero
@@ -377,6 +386,7 @@ func (r *reader) run() error {
 		}
 		r.lex.KeepBin = r.keepBin()
 		r.lex.Next(&t)
+		r.tokFrom, r.tokTo = r.cfg.Base+r.lex.Start, r.cfg.Base+r.lex.Read
 		if r.inRun && t.Kind != token.Text && t.Kind != token.Hex {
 			// Text and \'hh escapes are gathered across tokens; any other
 			// token puts the run first.
@@ -448,11 +458,17 @@ func (r *reader) keepBin() int64 {
 }
 
 // open begins a group.
+// groupLoc is the place in the file of the group that opened at, up to
+// the end of the token being read (its closing brace, when it closes).
+func (r *reader) groupLoc(at int64) gofastcore.Location {
+	return gofastcore.Location{Offset: at, Length: max(r.tokTo-at, 1)}
+}
+
 func (r *reader) open() {
 	r.flushBytes()
 	r.ucLeft = 0
 	if len(r.stack) == 0 {
-		g := group{c: defaultChr(), p: defaultPara(), uc: 1, flow: r.body, first: true}
+		g := group{c: defaultChr(), p: defaultPara(), uc: 1, flow: r.body, first: true, at: r.tokFrom}
 		r.stack = append(r.stack, g)
 		return
 	}
@@ -469,6 +485,7 @@ func (r *reader) open() {
 	}
 	g := *parent
 	g.onClose, g.star, g.first, g.uprSkip, g.kids, g.kidN = nil, false, true, false, nil, 0
+	g.at = r.tokFrom
 	switch {
 	case parent.kids != nil:
 		if parent.kidN < len(parent.kids) {

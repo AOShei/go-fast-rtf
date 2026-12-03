@@ -5,7 +5,7 @@ into the shared go-fast document model,
 [`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.7.1 (2026-12-03), on go-fast-core v0.3.1 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md).
+**Status: v0.8.0 (2026-12-03), on go-fast-core v0.3.1 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md).
 
 **Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory), measured with v0.4.3; the lexer has since become faster (CHANGELOG, Performance), and the table is measured again at the next release:
 
@@ -75,6 +75,7 @@ never shows, a second part of kind `stored` follows it (see below);
 | `\header*`, `\footer*` | `header`, `footer` blocks, a block for each paragraph: all the headers before the body's blocks and all the footers after them, each text once however many sections repeat it, as go-fast-ooxml, go-fast-msbin and go-fast-odf give them. A header or footer the document's settings switch off (`\headerl`/`\footerl` without `\facingp`, `\headerf`/`\footerf` without `\titlepg` in its section) is declared hidden, all its blocks, unless one that is shown has the same text, as go-fast-ooxml and go-fast-msbin declare Word's. A table in a header or footer is one `header` or `footer` block, its rows on lines and its cells separated by tabs, a hidden cell a span of it (go-fast-core's rule for authors 6, `blocktext.Lines.AddTable`), as go-fast-ooxml and go-fast-msbin write one. A picture or a note (a field's code) in a header is given each time a header has it |
 | `\*\formfield` with `\*\ffl` | `note` of type `choices`, one value per line, `Attrs["field"]` from `\*\ffname`; it follows the paragraph |
 | `\*\bkmkstart` at the start of a paragraph | `Loc.Anchor` |
+| the bytes of the file a block comes from | `Loc.Offset` and `Loc.Length`: a paragraph (heading, list item, quote, code) from the token that gives it its first character to the end of the one that ends it (`\par`, `\cell`, `\page`...), line ends before a token not counted; a table over its paragraphs, each row in `Table.RowLocs`; a footnote or comment over its paragraphs; a field's instruction note and a picture over their groups (`{\field ...}`, `{\pict ...}`); a thematic break at the `\par` that ends it. Offsets count from the first byte of the file, a byte-order mark included. Text read from the HTML an RTF file encapsulates (`\fromhtml`) is a child document, placed in the HTML's bytes |
 | `\info` | `Metadata`: `title`, `subject`, `author` (one entry), `keywords` (one entry), `creatim`, `revtim`; `operator`, `company`, `manager`, `category`, `comment`, `doccomm`, `hlinkbase`, `printim` (`printed`), `buptim` (`backed_up`) in `Extra`; `\deflang` gives `Language` for common languages |
 | `\*\generator` | `Metadata.Application` only: the program that wrote the file is metadata, as in every go-fast library (go-fast-core v0.2.0 removed the stored kind `generator`) |
 

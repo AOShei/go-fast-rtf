@@ -245,6 +245,7 @@ func (r *reader) openField(g *group) {
 		return
 	}
 	r.fields = append(r.fields, f)
+	at := g.at
 	g.onClose = func() {
 		r.fields = r.fields[:len(r.fields)-1]
 		code := cleanText(strings.ReplaceAll(f.instr.String(), "\n", " "))
@@ -267,7 +268,7 @@ func (r *reader) openField(g *group) {
 		if top.flow == nil {
 			return
 		}
-		top.flow.after = append(top.flow.after, r.fieldNote(code))
+		top.flow.after = append(top.flow.after, r.fieldNote(code, r.groupLoc(at)))
 	}
 }
 
@@ -276,8 +277,8 @@ func (r *reader) openField(g *group) {
 // such text without showing it, and says nothing more about it. It is
 // stored data of kind field_code, so Markdown and text leave it out unless
 // asked for, as for a Word document read from .docx.
-func (r *reader) fieldNote(text string) gofastcore.Block {
-	b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text,
+func (r *reader) fieldNote(text string, loc gofastcore.Location) gofastcore.Block {
+	b := gofastcore.Block{Kind: gofastcore.KindNote, Text: text, Loc: loc,
 		Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteField,
 			gofastcore.AttrStored: gofastcore.StoredFieldCode}}
 	r.holdBlock(&b) // it waits for its paragraph to end
@@ -298,6 +299,7 @@ func (r *reader) openEntry(g *group, name string) {
 	b := newBuf(maxFieldCode)
 	f := g.flow
 	g.buf = b
+	at := g.at
 	g.onClose = func() {
 		if f == nil {
 			return
@@ -307,7 +309,7 @@ func (r *reader) openEntry(g *group, name string) {
 		if text == "" {
 			return
 		}
-		f.after = append(f.after, r.fieldNote(entryWords[name]+" "+text))
+		f.after = append(f.after, r.fieldNote(entryWords[name]+" "+text, r.groupLoc(at)))
 	}
 }
 

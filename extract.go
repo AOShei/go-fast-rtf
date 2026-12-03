@@ -143,7 +143,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	}
 	doc, err := reader.Read(ctx, io.NewSectionReader(r, start, size-start), reader.Config{
 		Opts: opts, MaxGroupDepth: depth, Decode: dec, Text: text,
-		DropBody: hasBlocks(html),
+		DropBody: hasBlocks(html), Base: start,
 	})
 	if err != nil {
 		if ctx.Err() != nil {

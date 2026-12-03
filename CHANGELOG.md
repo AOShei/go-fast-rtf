@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.0
+
+- **Every block has its place in the file, `Loc.Offset` and `Loc.Length`**, so that a passage can be cited by its bytes and shown where it stands, as go-fast-html and go-fast-email place theirs (the source-traceability audit: RTF blocks had no place but a bookmark, 11%). A paragraph runs from the token that gives it its first character to the end of the one that ends it; a table over its paragraphs, and each row in `Table.RowLocs` (new); a footnote or comment over its paragraphs; a field's instruction note and a picture over their groups; a thematic break at the `\par` that ends it. The lexer gives where each token begins past the line ends before it (`token.Lexer.Start`). **Changes output**: blocks gain `loc`, tables `row_locs`; nothing else changes.
+- Over the shared corpus's RTF files (dev and held-out, held-out run and counted only; with and without spans): the output is the same but for the places in every run. 98.7% of dev blocks have a place (the rest: data the file stores and shows nowhere), 71% of held-out (the rest: 23 stored items, and one table and one thematic break, since placed: a table whose cells hold only nested tables, and an empty paragraph). Over the dev files, every placed block's words are in its bytes in order, but where markup cuts a word (checked with markup removed), and every picture and field spans its group. `TestOffsets`, `TestOffsetsNestedAndBreak`; `FuzzExtract` checks every place is in the input (12.7 M inputs).
+- Cost on the dev RTF files: instructions within noise (−0.8%), bytes +0.5%.
+
 ## v0.7.1
 
 - **Pins go-fast-core v0.3.1; embedded objects are handed over with `OwnedBytes`.** The file of an embedded object (`\objdata`, decoded from hexadecimal or taken from `\bin` into a buffer of the object's own, or what core's `oleobject` takes out of it) is given to `Options.Child` as `gofastcore.OwnedBytes(data)` instead of `bytes.NewReader(data)`, so that go-fast-pdf reads an embedded PDF in place, without a second copy. The HTML an RTF file wraps is still handed over with `bytes.NewReader`: go-fast-html does not read in place. The output is unchanged.

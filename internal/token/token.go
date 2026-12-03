@@ -66,11 +66,13 @@ type Lexer struct {
 	// KeepBin is how many bytes of the data of the next \binN to keep in
 	// Token.Data; the rest is read and dropped. The caller sets it.
 	KeepBin int64
-	// Read is the number of bytes consumed so far.
-	Read int64
-	err  error
-	dash bool // a '-' read after a control word is the next text
-	name [maxName]byte
+	// Read is the number of bytes consumed so far, and Start the number
+	// before the token Next gave last: where it begins in the input, past
+	// the line ends before it, which mean nothing in RTF.
+	Read, Start int64
+	err         error
+	dash        bool // a '-' read after a control word is the next text
+	name        [maxName]byte
 }
 
 // New returns a lexer reading from r. Release hands its window back when
@@ -195,12 +197,14 @@ func (l *Lexer) Next(t *Token) {
 			// The '-' is the byte before pos, kept in the window: the run
 			// starts there.
 			start = l.pos - 1
+			l.Start = l.Read - 1
 		} else {
 			if l.pos >= l.end && !l.fill() {
 				*t = Token{Kind: EOF}
 				return
 			}
 			c := l.buf[l.pos]
+			l.Start = l.Read
 			switch c {
 			case '{':
 				l.pos++

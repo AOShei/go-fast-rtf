@@ -258,6 +258,7 @@ const blipLinkToFile = 0x8
 // Pictures.
 
 type pict struct {
+	at     int64 // where its group opens in the file
 	depth  int
 	format string
 	picw   int32
@@ -286,7 +287,7 @@ type pict struct {
 const sniffBytes = 64 << 10
 
 func (r *reader) openPict(g *group) {
-	p := &pict{depth: len(r.stack), keep: sniffBytes}
+	p := &pict{depth: len(r.stack), keep: sniffBytes, at: g.at}
 	if r.opts.Images == gofastcore.ImagesData {
 		p.keep = max(r.cfg.Decode.Left(), 0)
 	}
@@ -525,7 +526,7 @@ func (r *reader) endPict(p *pict) {
 			img.Data = p.data
 		}
 	}
-	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: cleanText(p.alt), Image: img}
+	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: cleanText(p.alt), Image: img, Loc: r.groupLoc(p.at)}
 	if b.Text != "" {
 		r.cutBuf(atBody, altCut, p.altBuf)
 	}

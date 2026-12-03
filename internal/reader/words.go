@@ -832,10 +832,10 @@ func (r *reader) noteFlow(g *group, kind flowKind) {
 }
 
 func (r *reader) endNote(f *flow, parent *flow) {
-	text, spans, hidden, rest := f.merge()
+	text, spans, hidden, loc, rest := f.merge()
 	var out []gofastcore.Block
 	if text != "" {
-		b := gofastcore.Block{Text: text, Spans: spans, Display: hidden}
+		b := gofastcore.Block{Text: text, Spans: spans, Display: hidden, Loc: loc}
 		if f.kind == flowNote {
 			b.Kind = gofastcore.KindNote
 			b.Attrs = map[string]string{gofastcore.AttrNoteType: gofastcore.NoteComment}

@@ -73,6 +73,22 @@ func FuzzExtract(f *testing.F) {
 			if err := doc.Validate(); err != nil {
 				t.Fatalf("Validate: %v", err)
 			}
+			// Every place is in the file.
+			inFile := func(l gofastcore.Location) {
+				if l.Offset < 0 || l.Length < 0 || l.Offset+l.Length > int64(len(b)) || l.Offset != 0 && l.Length == 0 {
+					t.Fatalf("place %+v outside the input of %d bytes", l, len(b))
+				}
+			}
+			for _, p := range doc.Parts {
+				for _, bl := range p.Blocks {
+					inFile(bl.Loc)
+					if bl.Table != nil {
+						for _, l := range bl.Table.RowLocs {
+							inFile(l)
+						}
+					}
+				}
+			}
 		}
 	})
 }

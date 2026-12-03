@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.7.0
+
+- **Pins go-fast-core v0.3.0** (schema 0.4: a code block's language is `Block.Language`; go-fast-rtf gives its code blocks no language, so its output changes only in `schema_version`).
 
 - **The lexer reads each token into one its reader holds.** `Next`
   returned a 64-byte `Token` by value, copied from `bin` to

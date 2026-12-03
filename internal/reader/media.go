@@ -71,12 +71,13 @@ func (h *hlink) href() string {
 func (r *reader) openShape(g *group) {
 	s := &shape{prev: r.shape}
 	r.shape = s
+	at := g.at
 	g.onClose = func() {
 		r.shape = s.prev
 		if s.hrule {
 			// Word's horizontal line declares a break; its picture is
-			// only how the line is drawn.
-			s.images = []gofastcore.Block{{Kind: gofastcore.KindThematicBreak}}
+			// only how the line is drawn. Its place is the shape's group.
+			s.images = []gofastcore.Block{{Kind: gofastcore.KindThematicBreak, Loc: r.groupLoc(at)}}
 		}
 		top := r.top()
 		// The shape's picture comes before the text of its text box
@@ -258,6 +259,7 @@ const blipLinkToFile = 0x8
 // Pictures.
 
 type pict struct {
+	at     int64 // where its group opens in the file
 	depth  int
 	format string
 	picw   int32
@@ -286,7 +288,7 @@ type pict struct {
 const sniffBytes = 64 << 10
 
 func (r *reader) openPict(g *group) {
-	p := &pict{depth: len(r.stack), keep: sniffBytes}
+	p := &pict{depth: len(r.stack), keep: sniffBytes, at: g.at}
 	if r.opts.Images == gofastcore.ImagesData {
 		p.keep = max(r.cfg.Decode.Left(), 0)
 	}
@@ -469,7 +471,7 @@ func (r *reader) endPict(p *pict) {
 		}
 	}
 	if p.hrule {
-		b := gofastcore.Block{Kind: gofastcore.KindThematicBreak}
+		b := gofastcore.Block{Kind: gofastcore.KindThematicBreak, Loc: r.groupLoc(p.at)}
 		if r.shape != nil && !r.inShapeBox() {
 			r.holdBlock(&b)
 			r.shape.images = append(r.shape.images, b)
@@ -525,7 +527,7 @@ func (r *reader) endPict(p *pict) {
 			img.Data = p.data
 		}
 	}
-	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: cleanText(p.alt), Image: img}
+	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: cleanText(p.alt), Image: img, Loc: r.groupLoc(p.at)}
 	if b.Text != "" {
 		r.cutBuf(atBody, altCut, p.altBuf)
 	}

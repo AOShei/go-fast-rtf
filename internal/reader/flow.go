@@ -47,9 +47,13 @@ type flow struct {
 	// begun says the paragraph being read has text; verbatim, that its
 	// style made it code from its first character, kept as written.
 	begun, verbatim bool
-	pnLevel         int32
-	pnOrdered       int8 // -1 bullet, 1 ordered, 0 not said
-	lastP           para
+	// from is where the paragraph's first character's token begins in the
+	// file, when hasFrom.
+	from      int64
+	hasFrom   bool
+	pnLevel   int32
+	pnOrdered int8 // -1 bullet, 1 ordered, 0 not said
+	lastP     para
 
 	del       []byte
 	delFull   bool  // the deletion reached maxDeletion; nothing more is kept
@@ -158,6 +162,9 @@ func (f *flow) addRun(s []byte, g *group) {
 // what is joined into one, it is text like any other.
 func (f *flow) begin(p para) {
 	f.begun = true
+	if !f.hasFrom {
+		f.from, f.hasFrom = f.r.tokFrom, true
+	}
 	f.verbatim = false
 	if f.marker == nil && p.ls == 0 && tableLevel(p) == 0 && f.inBody() {
 		role, level := f.r.paraKind(p)
@@ -273,6 +280,12 @@ func (f *flow) endParaAt(p para, level int) {
 		f.ensureTables(level)
 		f.closeDeeper(level)
 		t := f.tables[level-1]
+		if f.hasFrom {
+			t.place(f.from, f.r.tokTo)
+		} else {
+			// A cell with no text: the token that ends it.
+			t.place(f.r.tokFrom, f.r.tokTo)
+		}
 		// A list item's label goes before its text. An empty item's
 		// label stays the cell's text: a numbered column of a table is
 		// numbers only, which Word shows.
@@ -295,7 +308,10 @@ func (f *flow) endParaAt(p para, level int) {
 		case !hasMarker && f.inBody() && f.r.paraRule(p):
 			// An empty paragraph in a style named Horizontal Line: the
 			// style declares a break (core's KindOfStyle).
-			b := gofastcore.Block{Kind: gofastcore.KindThematicBreak, Origin: gofastcore.OriginNative}
+			// Its place is the token that ends it, the paragraph having
+			// no character.
+			b := gofastcore.Block{Kind: gofastcore.KindThematicBreak, Origin: gofastcore.OriginNative,
+				Loc: gofastcore.Location{Offset: f.r.tokFrom, Length: max(f.r.tokTo-f.r.tokFrom, 1)}}
 			f.emit(b)
 		}
 		for _, b := range f.after {
@@ -309,6 +325,16 @@ func (f *flow) endParaAt(p para, level int) {
 	f.anchor, f.marker = "", nil
 	f.pnLevel, f.pnOrdered = 0, 0
 	f.begun, f.verbatim = false, false
+	f.hasFrom = false
+}
+
+// loc is the place in the file of the paragraph being ended: from its
+// first character's token to the end of the token that ends it.
+func (f *flow) loc() gofastcore.Location {
+	if !f.hasFrom {
+		return gofastcore.Location{}
+	}
+	return gofastcore.Location{Offset: f.from, Length: max(f.r.tokTo-f.from, 1)}
 }
 
 // paraBlock makes the block of a paragraph outside a table. What its
@@ -316,7 +342,7 @@ func (f *flow) endParaAt(p para, level int) {
 // read Word's styles) comes in their order: a title or a subtitle, then an
 // outline level, then a list, then a quote or code.
 func (r *reader) paraBlock(f *flow, p para, text string, spans []gofastcore.Span, hidden gofastcore.Display, marker string, hasMarker bool) gofastcore.Block {
-	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text, Spans: spans, Display: hidden}
+	b := gofastcore.Block{Kind: gofastcore.KindParagraph, Text: text, Spans: spans, Display: hidden, Loc: f.loc()}
 	b.Loc.Anchor = f.anchor
 	role, lvl := r.paraKind(p)
 	switch {
@@ -517,7 +543,7 @@ func (f *flow) emit(b gofastcore.Block) {
 			if f.kind == flowFooter {
 				kind = gofastcore.KindFooter
 			}
-			b = gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: display}
+			b = gofastcore.Block{Kind: kind, Text: text, Spans: spans, Display: display, Loc: b.Loc}
 		}
 		f.r.furniture(f, b)
 	case flowBox:
@@ -555,7 +581,7 @@ func (f *flow) end() {
 // merge ends a footnote or comment flow and returns its text as one block,
 // paragraphs separated by line breaks, and what else it held (tables,
 // pictures, notes), which follows it.
-func (f *flow) merge() (text string, spans []gofastcore.Span, hidden gofastcore.Display, rest []gofastcore.Block) {
+func (f *flow) merge() (text string, spans []gofastcore.Span, hidden gofastcore.Display, loc gofastcore.Location, rest []gofastcore.Block) {
 	f.end()
 	// The paragraphs are lines of one text, joined by core's Lines: a
 	// paragraph hidden whole goes with the line break that sets it apart,
@@ -565,12 +591,22 @@ func (f *flow) merge() (text string, spans []gofastcore.Span, hidden gofastcore.
 		switch b.Kind {
 		case gofastcore.KindParagraph, gofastcore.KindHeading, gofastcore.KindListItem, gofastcore.KindQuote, gofastcore.KindCode:
 			lines.Add(b.Marker, b.Text, b.Spans, b.DisplayWhole())
+			// The note's place spans its paragraphs'.
+			if l := b.Loc; l.Length > 0 {
+				if loc.Length == 0 {
+					loc = gofastcore.Location{Offset: l.Offset, Length: l.Length}
+				} else {
+					end := max(loc.Offset+loc.Length, l.Offset+l.Length)
+					loc.Offset = min(loc.Offset, l.Offset)
+					loc.Length = end - loc.Offset
+				}
+			}
 		default:
 			rest = append(rest, b)
 		}
 	}
 	text, spans, hidden = lines.Finish()
-	return text, spans, hidden, rest
+	return text, spans, hidden, loc, rest
 }
 
 // cleanText removes what may not be in extracted text and trims it.
@@ -649,6 +685,26 @@ type table struct {
 	headerRows int
 	pastHeader bool
 	after      []gofastcore.Block
+	// The table's place in the file and the current row's (from the
+	// first character of their first paragraph to the end of the last
+	// token read in them), and each row's.
+	from, to       int64
+	hasFrom        bool
+	rowFrom, rowTo int64
+	rowHas         bool
+	rowLocs        []gofastcore.Location
+}
+
+// place widens the table's place and its row's to [from, to).
+func (t *table) place(from, to int64) {
+	if !t.hasFrom {
+		t.from, t.hasFrom = from, true
+	}
+	t.to = max(t.to, to)
+	if !t.rowHas {
+		t.rowFrom, t.rowHas = from, true
+	}
+	t.rowTo = max(t.rowTo, to)
 }
 
 func (f *flow) ensureTables(level int) {
@@ -684,6 +740,14 @@ func (f *flow) endRow(level int) {
 	if len(t.cur) == 0 {
 		return
 	}
+	// The row's place, up to the end of the token that ends it.
+	rowLoc := gofastcore.Location{}
+	if t.rowHas {
+		t.rowTo = max(t.rowTo, f.r.tokTo)
+		t.to = max(t.to, t.rowTo)
+		rowLoc = gofastcore.Location{Offset: t.rowFrom, Length: max(t.rowTo-t.rowFrom, 1)}
+	}
+	t.rowHas, t.rowTo = false, 0
 	if len(t.rows) >= maxRows {
 		t.cur = t.cur[:0]
 		f.r.cutItems(atBody, "table rows past %d in one table were not read", maxRows)
@@ -742,6 +806,7 @@ func (f *flow) endRow(level int) {
 		t.pastHeader = true
 	}
 	t.rows = append(t.rows, row)
+	t.rowLocs = append(t.rowLocs, rowLoc)
 	t.cur = t.cur[:0]
 }
 
@@ -771,6 +836,9 @@ func (f *flow) closeDeeper(level int) {
 		}
 		outer.c.addPara(strings.TrimSpace(strings.Join(lines, "\n")), hidden, nil)
 		outer.after = append(outer.after, t.after...)
+		if t.hasFrom {
+			outer.place(t.from, t.to) // its text is the outer cell's
+		}
 	}
 }
 
@@ -813,6 +881,15 @@ func (t *table) block() (gofastcore.Block, bool) {
 		tb.Cells = t.details
 	}
 	b := gofastcore.Block{Kind: gofastcore.KindTable, Table: tb}
+	if t.hasFrom {
+		b.Loc = gofastcore.Location{Offset: t.from, Length: max(t.to-t.from, 1)}
+		for _, l := range t.rowLocs {
+			if l != (gofastcore.Location{}) {
+				tb.RowLocs = t.rowLocs
+				break
+			}
+		}
+	}
 	for _, h := range t.hidden {
 		b.Display |= h.Display
 	}

@@ -476,6 +476,13 @@ func TestObjects(t *testing.T) {
 	if len(doc.Children) != 2 || blocks(doc)[0].Text != "Obj shown" {
 		t.Errorf("got %s", dump(doc))
 	}
+	// Each stands in the body where its \object group is in the file.
+	for i, want := range []string{`{\object\objemb{`, `{\object\objlink{`} {
+		o := doc.Children[i].Source.Origin
+		if o == nil || o.Part != 1 || !strings.HasPrefix(src[o.Loc.Offset:], want) || !strings.HasSuffix(src[:o.Loc.Offset+o.Loc.Length], "}}") {
+			t.Errorf("child %d: origin %+v", i+1, o)
+		}
+	}
 	ext := false
 	for _, w := range doc.Warnings {
 		ext = ext || w.Code == gofastcore.WarnInputExternalReference

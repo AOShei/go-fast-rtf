@@ -635,9 +635,10 @@ func (r *reader) openObject(g *group) {
 	o := &object{class: newBuf(256), name: newBuf(1024)}
 	prev := r.obj
 	r.obj = o
+	at := g.at
 	g.onClose = func() {
 		r.obj = prev
-		r.endObject(o)
+		r.endObject(o, r.groupLoc(at)) // its group, closing now
 	}
 }
 
@@ -666,7 +667,7 @@ func (o *object) raw(data []byte, n int64) {
 	}
 }
 
-func (r *reader) endObject(o *object) {
+func (r *reader) endObject(o *object, loc gofastcore.Location) {
 	class := cleanText(o.class.String())
 	name := cleanText(o.name.String())
 	switch o.kind {
@@ -692,13 +693,13 @@ func (r *reader) endObject(o *object) {
 	}
 	if o.kind == "objlink" || o.kind == "objautlink" || !o.read || len(o.data) == 0 {
 		nameCut()
-		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, 0))
+		r.addChild(r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, 0), loc)
 		return
 	}
 	if o.cut || !r.cfg.Decode.Take(int64(len(o.data))) {
 		nameCut()
 		r.decCut = true
-		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, o.n))
+		r.addChild(r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, o.n), loc)
 		return
 	}
 	file, fileName, mime, what := r.unwrap(o.data, class, name)
@@ -716,7 +717,7 @@ func (r *reader) endObject(o *object) {
 		r.external++
 		r.linkedInFields(false)
 		nameCut()
-		r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, name, mime, nil, 0))
+		r.addChild(r.opts.ExtractChild(r.ctx, name, mime, nil, 0), loc)
 		return
 	case objPackaged:
 		// The packaged file's own label names it.
@@ -730,7 +731,7 @@ func (r *reader) endObject(o *object) {
 	// file is the object's own: o.data, which \objdata was decoded into
 	// for this object alone, a slice of it, or what oleobject reads out
 	// of it; nothing writes into it again.
-	r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, fileName, mime, gofastcore.OwnedBytes(file), int64(len(file))))
+	r.addChild(r.opts.ExtractChild(r.ctx, fileName, mime, gofastcore.OwnedBytes(file), int64(len(file))), loc)
 }
 
 // linkedInFields marks the fields whose results are being read as showing
@@ -889,4 +890,13 @@ func sniffMIME(b []byte) string {
 		return "application/x-ole-storage"
 	}
 	return ""
+}
+
+// addChild adds an embedded document, which stands in the body where its
+// group is in the file (Source.Origin).
+func (r *reader) addChild(d *gofastcore.Document, loc gofastcore.Location) {
+	if d != nil && d.Source.Origin == nil {
+		d.Source.Origin = &gofastcore.ChildPlace{Part: r.part.Number, Loc: loc}
+	}
+	r.doc.Children = append(r.doc.Children, d)
 }

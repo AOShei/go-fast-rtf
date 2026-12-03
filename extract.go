@@ -152,6 +152,11 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		return nil, fmt.Errorf("gofastrtf: %v: %w", err, gofastcore.ErrMalformed)
 	}
 	if html != nil {
+		if html.Source.Origin == nil {
+			// The body it encapsulates, in groups throughout the file: its
+			// part, and no one place.
+			html.Source.Origin = &gofastcore.ChildPlace{Part: 1}
+		}
 		doc.Children = append([]*gofastcore.Document{html}, doc.Children...)
 	}
 	if htmlCut {

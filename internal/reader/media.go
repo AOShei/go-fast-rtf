@@ -71,12 +71,13 @@ func (h *hlink) href() string {
 func (r *reader) openShape(g *group) {
 	s := &shape{prev: r.shape}
 	r.shape = s
+	at := g.at
 	g.onClose = func() {
 		r.shape = s.prev
 		if s.hrule {
 			// Word's horizontal line declares a break; its picture is
-			// only how the line is drawn.
-			s.images = []gofastcore.Block{{Kind: gofastcore.KindThematicBreak}}
+			// only how the line is drawn. Its place is the shape's group.
+			s.images = []gofastcore.Block{{Kind: gofastcore.KindThematicBreak, Loc: r.groupLoc(at)}}
 		}
 		top := r.top()
 		// The shape's picture comes before the text of its text box
@@ -470,7 +471,7 @@ func (r *reader) endPict(p *pict) {
 		}
 	}
 	if p.hrule {
-		b := gofastcore.Block{Kind: gofastcore.KindThematicBreak}
+		b := gofastcore.Block{Kind: gofastcore.KindThematicBreak, Loc: r.groupLoc(p.at)}
 		if r.shape != nil && !r.inShapeBox() {
 			r.holdBlock(&b)
 			r.shape.images = append(r.shape.images, b)

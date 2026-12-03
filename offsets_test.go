@@ -94,3 +94,28 @@ func TestOffsetsNestedAndBreak(t *testing.T) {
 		t.Errorf("blocks %v", kinds)
 	}
 }
+
+// Word's horizontal line (a shape with fHorizRule) is placed by its
+// group, and a table of empty cells by the tokens that end them.
+func TestOffsetsRuleShapeAndEmptyTable(t *testing.T) {
+	src := "{\\rtf1\\pard{\\shp{\\*\\shpinst{\\sp{\\sn fHorizRule}{\\sv 1}}}}\\par" +
+		"\\trowd\\cellx1000\\cellx2000\\pard\\intbl\\cell\\cell\\row\\pard\\par}"
+	doc := extract(t, src, nil)
+	for _, b := range doc.Parts[0].Blocks {
+		if b.Loc.Length == 0 {
+			t.Errorf("%v has no place", b.Kind)
+			continue
+		}
+		got := src[b.Loc.Offset : b.Loc.Offset+b.Loc.Length]
+		switch b.Kind {
+		case gofastcore.KindThematicBreak:
+			if !strings.HasPrefix(got, "{\\shp{") || !strings.HasSuffix(got, "}") {
+				t.Errorf("break at %q", got)
+			}
+		case gofastcore.KindTable:
+			if got != "\\cell\\cell\\row" {
+				t.Errorf("table at %q", got)
+			}
+		}
+	}
+}

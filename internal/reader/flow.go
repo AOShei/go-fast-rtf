@@ -282,6 +282,9 @@ func (f *flow) endParaAt(p para, level int) {
 		t := f.tables[level-1]
 		if f.hasFrom {
 			t.place(f.from, f.r.tokTo)
+		} else {
+			// A cell with no text: the token that ends it.
+			t.place(f.r.tokFrom, f.r.tokTo)
 		}
 		// A list item's label goes before its text. An empty item's
 		// label stays the cell's text: a numbered column of a table is

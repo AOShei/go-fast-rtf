@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1
+
+- **Pins go-fast-core v0.3.1; embedded objects are handed over with `OwnedBytes`.** The file of an embedded object (`\objdata`, decoded from hexadecimal or taken from `\bin` into a buffer of the object's own, or what core's `oleobject` takes out of it) is given to `Options.Child` as `gofastcore.OwnedBytes(data)` instead of `bytes.NewReader(data)`, so that go-fast-pdf reads an embedded PDF in place, without a second copy. The HTML an RTF file wraps is still handed over with `bytes.NewReader`: go-fast-html does not read in place. The output is unchanged.
+
 ## v0.7.0
 
 - **Pins go-fast-core v0.3.0** (schema 0.4: a code block's language is `Block.Language`; go-fast-rtf gives its code blocks no language, so its output changes only in `schema_version`).

@@ -725,7 +725,10 @@ func (r *reader) endObject(o *object) {
 	default:
 		nameCut()
 	}
-	r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, fileName, mime, bytes.NewReader(file), int64(len(file))))
+	// file is the object's own: o.data, which \objdata was decoded into
+	// for this object alone, a slice of it, or what oleobject reads out
+	// of it; nothing writes into it again.
+	r.doc.Children = append(r.doc.Children, r.opts.ExtractChild(r.ctx, fileName, mime, gofastcore.OwnedBytes(file), int64(len(file))))
 }
 
 // linkedInFields marks the fields whose results are being read as showing

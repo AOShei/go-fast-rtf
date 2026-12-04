@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.1
+
+- **Places in the Markdown and text output** (`-loc-markers`, go-fast-core v0.4.2; the source-traceability audit's fix 4): a line before each block that has a place, its part and its location as the JSON gives it (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text), so that a chunk of the rendered text keeps its citation. Off by default. Pins go-fast-core v0.4.2; output otherwise unchanged.
+
 ## v0.9.0
 
 - **Every embedded object says where it stands** (`Source.Origin`, go-fast-core v0.4; the source-traceability audit's fix 9): the body, and its `{\object ...}` group's bytes in the file (`Loc.Offset`/`Length`). HTML that the file encapsulates (`\fromhtml`) gives the body only: it is gathered from groups throughout the file. Not yet: the object's `\result` picture naming its document. Pins go-fast-core v0.4.1.

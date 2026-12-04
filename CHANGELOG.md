@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.1
+
+- Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.10.0 over the 70 dev files).
+
 ## v0.10.0
 
 - **The picture an embedded object shows names its document** (`Attrs["child"]`, go-fast-core's `AttrChild`: its number among the document's children, from 1): the picture in an `\object` group's `\result`, as go-fast-ooxml and go-fast-odf name a frame's picture. A picture outside any object, or of an object that gives no document, names none. `TestObjectPictureNamesChild`.

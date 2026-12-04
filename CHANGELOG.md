@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.0
+
+- **The picture an embedded object shows names its document** (`Attrs["child"]`, go-fast-core's `AttrChild`: its number among the document's children, from 1): the picture in an `\object` group's `\result`, as go-fast-ooxml and go-fast-odf name a frame's picture. A picture outside any object, or of an object that gives no document, names none. `TestObjectPictureNamesChild`.
+- Over the shared corpus's RTF files (dev and held-out, held-out run and counted only): output the same but for 16 pictures that now name their object's document.
+
 ## v0.9.1
 
 - **Places in the Markdown and text output** (`-loc-markers`, go-fast-core v0.4.2; the source-traceability audit's fix 4): a line before each block that has a place, its part and its location as the JSON gives it (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text), so that a chunk of the rendered text keeps its citation. Off by default. Pins go-fast-core v0.4.2; output otherwise unchanged.

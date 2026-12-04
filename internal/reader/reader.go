@@ -194,8 +194,12 @@ type style struct {
 }
 
 type reader struct {
-	ctx context.Context
-	cfg Config
+	// objects counts the objects begun (object.id), and objChild gives
+	// each one's document number among the children (linkObjectPictures).
+	objects  int
+	objChild map[int]int
+	ctx      context.Context
+	cfg      Config
 	// tokFrom and tokTo are where the token being read begins and ends in
 	// the file: a paragraph's place runs from the token that gives it its
 	// first character to the end of the one that ends it.
@@ -1080,6 +1084,7 @@ func (r *reader) finish() {
 	r.body.end()
 	r.placeFurniture()
 	part := r.part
+	r.linkObjectPictures(part.Blocks)
 	r.metadata()
 	hasText, hasImage := false, false
 	for i := range part.Blocks {

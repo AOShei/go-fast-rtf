@@ -974,3 +974,32 @@ func TestEmptyListItem(t *testing.T) {
 		t.Fatalf("got %s", dump(doc))
 	}
 }
+
+// The picture an object shows (in its \result) names the object's
+// document among the children; a picture outside any object names none.
+func TestObjectPictureNamesChild(t *testing.T) {
+	src := wrap(`\pard Before {\pict\pngblip 89504e47}\par` +
+		`\pard {\object\objlink{\*\objclass Excel.Sheet.8}{\result {\pict\pngblip 89504e47}}}\par` +
+		`\pard {\object\objemb{\*\objclass Package}{\*\objdata ` + packageHex() + `}{\result {\pict\pngblip 89504e47}}}\par`)
+	doc := extract(t, src, &gofastcore.Options{Child: func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
+		d := gofastcore.New("txt")
+		p := gofastcore.Part{Kind: gofastcore.PartBody, Number: 1}
+		p.Finish()
+		d.Parts = append(d.Parts, p)
+		return d, nil
+	}})
+	var got []string
+	for _, b := range blocks(doc) {
+		if b.Kind == gofastcore.KindImage {
+			got = append(got, b.Attrs[gofastcore.AttrChild])
+			for k := range b.Attrs {
+				if strings.HasPrefix(k, "\x00") {
+					t.Errorf("a key left waiting: %q", k)
+				}
+			}
+		}
+	}
+	if len(doc.Children) != 2 || strings.Join(got, ",") != ",1,2" {
+		t.Errorf("%d children; pictures name %q", len(doc.Children), got)
+	}
+}

@@ -528,6 +528,11 @@ func (r *reader) endPict(p *pict) {
 		}
 	}
 	b := gofastcore.Block{Kind: gofastcore.KindImage, Text: cleanText(p.alt), Image: img, Loc: r.groupLoc(p.at)}
+	if r.obj != nil {
+		// The picture an object shows (its \result): it names the
+		// object's document once that is known (linkObjectPictures).
+		b.Attrs = map[string]string{objectAttr: strconv.Itoa(r.obj.id)}
+	}
 	if b.Text != "" {
 		r.cutBuf(atBody, altCut, p.altBuf)
 	}
@@ -619,6 +624,7 @@ func dibToBMP(dib []byte) []byte {
 // Embedded objects.
 
 type object struct {
+	id    int // from 1, in the order the objects begin (objectAttr)
 	kind  string
 	class *strbuf
 	name  *strbuf
@@ -632,7 +638,8 @@ type object struct {
 }
 
 func (r *reader) openObject(g *group) {
-	o := &object{class: newBuf(256), name: newBuf(1024)}
+	r.objects++
+	o := &object{id: r.objects, class: newBuf(256), name: newBuf(1024)}
 	prev := r.obj
 	r.obj = o
 	at := g.at
@@ -693,13 +700,13 @@ func (r *reader) endObject(o *object, loc gofastcore.Location) {
 	}
 	if o.kind == "objlink" || o.kind == "objautlink" || !o.read || len(o.data) == 0 {
 		nameCut()
-		r.addChild(r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, 0), loc)
+		r.addChild(o, r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, 0), loc)
 		return
 	}
 	if o.cut || !r.cfg.Decode.Take(int64(len(o.data))) {
 		nameCut()
 		r.decCut = true
-		r.addChild(r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, o.n), loc)
+		r.addChild(o, r.opts.ExtractChild(r.ctx, name, mimeOfClass(class), nil, o.n), loc)
 		return
 	}
 	file, fileName, mime, what := r.unwrap(o.data, class, name)
@@ -717,7 +724,7 @@ func (r *reader) endObject(o *object, loc gofastcore.Location) {
 		r.external++
 		r.linkedInFields(false)
 		nameCut()
-		r.addChild(r.opts.ExtractChild(r.ctx, name, mime, nil, 0), loc)
+		r.addChild(o, r.opts.ExtractChild(r.ctx, name, mime, nil, 0), loc)
 		return
 	case objPackaged:
 		// The packaged file's own label names it.
@@ -731,7 +738,7 @@ func (r *reader) endObject(o *object, loc gofastcore.Location) {
 	// file is the object's own: o.data, which \objdata was decoded into
 	// for this object alone, a slice of it, or what oleobject reads out
 	// of it; nothing writes into it again.
-	r.addChild(r.opts.ExtractChild(r.ctx, fileName, mime, gofastcore.OwnedBytes(file), int64(len(file))), loc)
+	r.addChild(o, r.opts.ExtractChild(r.ctx, fileName, mime, gofastcore.OwnedBytes(file), int64(len(file))), loc)
 }
 
 // linkedInFields marks the fields whose results are being read as showing
@@ -894,9 +901,41 @@ func sniffMIME(b []byte) string {
 
 // addChild adds an embedded document, which stands in the body where its
 // group is in the file (Source.Origin).
-func (r *reader) addChild(d *gofastcore.Document, loc gofastcore.Location) {
+func (r *reader) addChild(o *object, d *gofastcore.Document, loc gofastcore.Location) {
 	if d != nil && d.Source.Origin == nil {
 		d.Source.Origin = &gofastcore.ChildPlace{Part: r.part.Number, Loc: loc}
 	}
 	r.doc.Children = append(r.doc.Children, d)
+	if d != nil {
+		if r.objChild == nil {
+			r.objChild = map[int]int{}
+		}
+		r.objChild[o.id] = len(r.doc.Children) // from 1, as AttrChild
+	}
+}
+
+// objectAttr is the key, never written out, by which the picture of an
+// object waits for the number of the object's document.
+const objectAttr = "\x00object"
+
+// linkObjectPictures gives each picture an object shows the number of
+// the object's document among the children (gofastcore.AttrChild), and
+// takes the waiting key away from every picture.
+func (r *reader) linkObjectPictures(blocks []gofastcore.Block) {
+	for i := range blocks {
+		b := &blocks[i]
+		v, ok := b.Attrs[objectAttr]
+		if !ok {
+			continue
+		}
+		delete(b.Attrs, objectAttr)
+		if id, err := strconv.Atoi(v); err == nil {
+			if n, ok := r.objChild[id]; ok {
+				b.Attrs[gofastcore.AttrChild] = strconv.Itoa(n)
+			}
+		}
+		if len(b.Attrs) == 0 {
+			b.Attrs = nil
+		}
+	}
 }

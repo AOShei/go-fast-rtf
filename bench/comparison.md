@@ -16,23 +16,21 @@ Each tool reads every file in one long-lived process, the way a pipeline does, w
 
 | Tool | Wall | Against go-fast-rtf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| rtf-parser (Rust crate) | 0.94 s | 0.47 times | 0.9 s | 51 MB | 45 | 0.14 ms | 3.44 ms | 7.56 ms | 29 ms |
-| **go-fast-rtf** | 2.02 s |  | 2.1 s | 25 MB | 4 | 0.39 ms | 7.77 ms | 17.07 ms | 35 ms |
-| Kreuzberg (Rust core, Python) | 6.58 s | 3.26 times | 6.6 s | 181 MB | 0 | 0.76 ms | 19.60 ms | 80.05 ms | 459 ms |
-| striprtf (Python) | 18.70 s | 9.25 times | 18.6 s | 48 MB | 0 | 2.41 ms | 68.39 ms | 206.51 ms | 459 ms |
-| pandoc (a process a file) ¹ | 146.65 s | 72.53 times | 138.3 s | 901 MB | 15 | 78.09 ms | 288.71 ms | 599.85 ms | 2105 ms |
-
-¹ Other processes used 21 s of CPU during this run, after five attempts to find the machine quiet; its time may be a little high.
+| **go-fast-rtf** | 0.89 s |  | 1.0 s | 24 MB | 4 | 0.16 ms | 2.67 ms | 7.33 ms | 24 ms |
+| rtf-parser (Rust crate) | 0.97 s | 1.08 times | 1.0 s | 51 MB | 45 | 0.14 ms | 3.48 ms | 7.79 ms | 33 ms |
+| Kreuzberg (Rust core, Python) | 6.48 s | 7.28 times | 6.4 s | 188 MB | 0 | 0.76 ms | 19.36 ms | 77.45 ms | 461 ms |
+| striprtf (Python) | 18.06 s | 20.26 times | 18.0 s | 45 MB | 0 | 2.33 ms | 65.73 ms | 201.07 ms | 435 ms |
+| pandoc (a process a file) | 135.45 s | 151.99 times | 127.1 s | 906 MB | 15 | 71.92 ms | 272.35 ms | 563.76 ms | 1992 ms |
 
 ### 24 workers
 
 | Tool | Wall | Against go-fast-rtf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| rtf-parser (Rust crate) | 0.17 s | 0.55 times | 1.7 s | 374 MB | 45 | 0.21 ms | 6.24 ms | 19.35 ms | 64 ms |
-| **go-fast-rtf** | 0.30 s |  | 3.8 s | 116 MB | 4 | 0.82 ms | 17.30 ms | 36.91 ms | 91 ms |
-| Kreuzberg (Rust core, Python) | 0.98 s | 3.25 times | 11.3 s | 1,582 MB | 0 | 1.34 ms | 35.55 ms | 130.08 ms | 589 ms |
-| striprtf (Python) | 2.29 s | 7.62 times | 29.5 s | 477 MB | 0 | 3.65 ms | 134.83 ms | 362.27 ms | 828 ms |
-| pandoc (a process a file) | 22.14 s | 73.57 times | 366.1 s | 6,219 MB | 15 | 202.73 ms | 798.86 ms | 1984.90 ms | 8261 ms |
+| **go-fast-rtf** | 0.17 s |  | 2.0 s | 144 MB | 4 | 0.38 ms | 8.45 ms | 22.64 ms | 60 ms |
+| rtf-parser (Rust crate) | 0.18 s | 1.08 times | 2.1 s | 342 MB | 45 | 0.25 ms | 5.71 ms | 19.97 ms | 71 ms |
+| Kreuzberg (Rust core, Python) | 0.99 s | 5.85 times | 11.4 s | 1,533 MB | 0 | 1.33 ms | 33.57 ms | 127.98 ms | 610 ms |
+| striprtf (Python) | 2.36 s | 14.00 times | 28.9 s | 475 MB | 0 | 3.51 ms | 131.80 ms | 338.28 ms | 809 ms |
+| pandoc (a process a file) | 20.98 s | 124.38 times | 355.7 s | 6,453 MB | 15 | 187.17 ms | 823.88 ms | 2012.19 ms | 8479 ms |
 
 go-fast-rtf's 4 failures are files that are not RTF (one plain UTF-8 text, three PHP warning pages, served as RTF); it refuses them as not RTF, where the other tools give their bytes as text.
 
@@ -42,9 +40,9 @@ Go's garbage collector can be given more memory for less work with `GOGC` in the
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 2.02 s | 22 MB | 0.29 s | 132 MB |
-| 200 | 1.97 s | 26 MB | 0.27 s | 216 MB |
-| 400 | 1.89 s | 38 MB | 0.27 s | 217 MB |
+| 100 (default) | 0.92 s | 24 MB | 0.17 s | 147 MB |
+| 200 | 0.87 s | 32 MB | 0.15 s | 174 MB |
+| 400 | 0.84 s | 50 MB | 0.15 s | 221 MB |
 
 ### Accuracy
 
@@ -52,7 +50,7 @@ Against LibreOffice's own export (text) of 283 files chosen at random (`referenc
 
 | Tool | F1 | Precision | Recall |
 |---|---|---|---|
-| **go-fast-rtf** | 0.983 | 0.983 | 0.988 |
+| **go-fast-rtf** | 0.986 | 0.987 | 0.989 |
 | striprtf (Python) | 0.969 | 0.973 | 0.969 |
 | Kreuzberg (Rust core, Python) | 0.940 | 0.953 | 0.951 |
 | pandoc (a process a file) | 0.778 | 0.789 | 0.786 |

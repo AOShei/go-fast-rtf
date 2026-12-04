@@ -168,3 +168,38 @@ func TestEncapsulatedEmptyChild(t *testing.T) {
 		t.Errorf("blocks %+v", doc.Parts[0].Blocks)
 	}
 }
+
+// The picture an object shows names the object's document among the
+// children also when the HTML a \fromhtml1 document encapsulates is the
+// first child: refused by the child extractor, or kept back by the decode
+// limit, it gives no blocks, the RTF is read, and its objects come after
+// it among the children.
+func TestObjectPictureNamesChildAfterHTML(t *testing.T) {
+	object := `\pard {\object\objlink{\*\objclass Excel.Sheet.8}{\result {\pict\pngblip 89504e47}}}\par}`
+	for _, tc := range []struct {
+		name string
+		src  string
+		opts *gofastcore.Options
+	}{
+		{"html refused", `{\rtf1\ansi\fromhtml1 {\*\htmltag0 <p>}text\par` + object,
+			&gofastcore.Options{Child: (&capture{unsupported: true}).child}},
+		{"html past the decode limit", `{\rtf1\ansi\fromhtml1 ` + strings.Repeat(`{\*\htmltag0 <i>}`, 2000) + ` text\par` + object,
+			&gofastcore.Options{Child: (&capture{}).child, Limits: gofastcore.Limits{MaxDecodedBytes: 1000}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := extract(t, tc.src, tc.opts)
+			if len(doc.Children) != 2 || doc.Children[0].Source.Name != HTMLName {
+				t.Fatalf("%d children, want the HTML then the object: %s", len(doc.Children), dump(doc))
+			}
+			var got []string
+			for _, b := range blocks(doc) {
+				if b.Kind == gofastcore.KindImage {
+					got = append(got, b.Attrs[gofastcore.AttrChild])
+				}
+			}
+			if strings.Join(got, ",") != "2" {
+				t.Errorf("pictures name %q, want the object's document, child 2", got)
+			}
+		})
+	}
+}

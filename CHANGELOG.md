@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.10.2
+
+- **The picture an object shows names its document also after encapsulated HTML.** In a document that encapsulates HTML (`\fromhtml1`), the HTML's document is the first child; when it gives no blocks (the child extractor refuses HTML, or the decode limit keeps it back), the RTF is read, and the picture in an `\object`'s `\result` named the child before its object's document (`Attrs["child"]` one too low). It now counts the HTML's document. `TestObjectPictureNamesChildAfterHTML`.
+- Documentation: the README lists `-loc-markers` and `-children=separate`, and no warning codes in `extract.go`; `DefaultMaxDecodedBytes` and `-max-decoded-bytes` say they bound encapsulated HTML too; the package documentation lists `input.stream_damaged`.
+
 ## v0.10.1
 
 - Pins go-fast-core v0.4.5: non-ASCII text is cleaned in whole stretches (French text about a fifth faster to clean, CJK text twice as fast); output unchanged (Markdown and text the same as v0.10.0 over the 70 dev files).

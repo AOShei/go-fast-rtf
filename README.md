@@ -5,7 +5,7 @@ into the shared go-fast document model,
 [`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.10.0 (2026-12-04), on go-fast-core v0.4.2 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md).
+**Status: v0.10.2 (2026-12-05), on go-fast-core v0.4.5 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md).
 
 **Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory), measured with v0.10.0 on 2026-12-04; go-fast-rtf is the fastest of the tools measured, with the highest accuracy:
 
@@ -275,7 +275,8 @@ only; JSON always has everything:
 | `-furniture` | in Markdown and text, include running headers and footers |
 | `-stored[=kinds]` | in Markdown and text, include stored data (data the file keeps but shows nowhere): all of it (`-stored`, `=true`, `=all`), or with =kinds only those kinds, comma- or `+`-separated (core's `StoredKindNames()`; those RTF writes are `field_code`, `document_variable`, `after_end` and `custom_property`). `=false` or `=` turn it off; an unknown kind is an error listing the kinds, exit status 2 |
 | `-part-markers` | in Markdown and text, put a line before each part saying which part it is |
-| `-children` (default true) | in Markdown and text, include embedded documents (here, objects the command reads: embedded RTF files), each after a line naming it (`[child 1: name]` in text, `<!-- child 1: name -->` in Markdown); a child that was not read gives only that line; `-children=false` leaves them out |
+| `-loc-markers` | in Markdown and text, put a line before each block with its place, its part and its location as the JSON gives it (`<!-- loc body 1 offset=1234 length=310 -->` in Markdown, `[loc ...]` in text), so that a chunk keeps its citation |
+| `-children` (default true) | in Markdown and text, include embedded documents (here, objects the command reads: embedded RTF files), each after a line naming it (`[child 1: name]` in text, `<!-- child 1: name -->` in Markdown); a child that was not read gives only that line; `-children=false` leaves them out; `-children=separate` writes each embedded document, in every format, as a document of its own after its file, with its `source.origin` (in JSON a line each, also for one input) |
 | `-exclude-display[=reasons]` | in Markdown and text, leave out what the file declares not displayed: all of it (alone, `=true` or `=all`), or with `=reasons` only those reasons (`hidden`, `no_ink`, joined by `,` or `+`); `=false` or `=` turns it off, and any other value, `unknown` included, is an error |
 
 Messages go to standard error; the exit status is 1 if a file could not be
@@ -285,7 +286,7 @@ read.
 
 | Path | What |
 |---|---|
-| `extract.go` | `Extractor`, `Extract`, `ExtractFile`, warning codes, limits |
+| `extract.go` | `Extractor`, `Extract`, `ExtractFile`, the stored kind `StoredCustomProperty`, limits |
 | `internal/token` | the tokenizer |
 | `internal/htmlrtf` | de-encapsulation of HTML (`\fromhtml1`) |
 | `internal/reader` | groups, destinations and the blocks they become |

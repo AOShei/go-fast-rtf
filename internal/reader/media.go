@@ -910,7 +910,7 @@ func (r *reader) addChild(o *object, d *gofastcore.Document, loc gofastcore.Loca
 		if r.objChild == nil {
 			r.objChild = map[int]int{}
 		}
-		r.objChild[o.id] = len(r.doc.Children) // from 1, as AttrChild
+		r.objChild[o.id] = r.cfg.ChildrenBefore + len(r.doc.Children) // from 1, as AttrChild
 	}
 }
 

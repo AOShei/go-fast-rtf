@@ -45,7 +45,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		images   = flags.String("images", "meta", "pictures: meta (a block for each, with its size and alternative text), data (their bytes too) or none")
 		spans    = flags.Bool("spans", false, "report bold, italic and the like, and links, as spans")
 		maxDepth = flags.Int("max-group-depth", 0, "how deeply groups may nest (0: the default, 1024; -1: no limit)")
-		maxBytes = flags.Int64("max-decoded-bytes", 0, "bytes of picture and object data kept (0: the default, 1 GiB; -1: no limit)")
+		maxBytes = flags.Int64("max-decoded-bytes", 0, "bytes of picture and object data kept, and of encapsulated HTML (0: the default, 1 GiB; -1: no limit)")
 		maxText  = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)")
 		quiet    = flags.Bool("quiet", false, "say nothing about files that were read; failures are still reported")
 		version  = flags.Bool("version", false, "print the version and exit")

@@ -16,21 +16,21 @@ Each tool reads every file in one long-lived process, the way a pipeline does, w
 
 | Tool | Wall | Against go-fast-rtf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| **go-fast-rtf** | 0.89 s |  | 1.0 s | 24 MB | 4 | 0.16 ms | 2.67 ms | 7.33 ms | 24 ms |
-| rtf-parser (Rust crate) | 0.97 s | 1.08 times | 1.0 s | 51 MB | 45 | 0.14 ms | 3.48 ms | 7.79 ms | 33 ms |
-| Kreuzberg (Rust core, Python) | 6.48 s | 7.28 times | 6.4 s | 188 MB | 0 | 0.76 ms | 19.36 ms | 77.45 ms | 461 ms |
-| striprtf (Python) | 18.06 s | 20.26 times | 18.0 s | 45 MB | 0 | 2.33 ms | 65.73 ms | 201.07 ms | 435 ms |
-| pandoc (a process a file) | 135.45 s | 151.99 times | 127.1 s | 906 MB | 15 | 71.92 ms | 272.35 ms | 563.76 ms | 1992 ms |
+| **go-fast-rtf** | 0.92 s |  | 1.0 s | 28 MB | 4 | 0.16 ms | 2.73 ms | 7.26 ms | 25 ms |
+| rtf-parser (Rust crate) | 0.96 s | 1.05 times | 1.0 s | 59 MB | 45 | 0.14 ms | 3.43 ms | 7.40 ms | 34 ms |
+| Kreuzberg (Rust core, Python) | 6.48 s | 7.07 times | 6.5 s | 188 MB | 0 | 0.76 ms | 19.14 ms | 78.25 ms | 450 ms |
+| striprtf (Python) | 18.02 s | 19.66 times | 18.0 s | 46 MB | 0 | 2.33 ms | 65.91 ms | 200.58 ms | 439 ms |
+| pandoc (a process a file) | 138.94 s | 151.52 times | 130.9 s | 903 MB | 15 | 74.77 ms | 274.64 ms | 592.41 ms | 2027 ms |
 
 ### 24 workers
 
 | Tool | Wall | Against go-fast-rtf | CPU | Peak memory | Failed | Median | 95th | 99th | Slowest file |
 |---|---|---|---|---|---|---|---|---|---|
-| **go-fast-rtf** | 0.17 s |  | 2.0 s | 144 MB | 4 | 0.38 ms | 8.45 ms | 22.64 ms | 60 ms |
-| rtf-parser (Rust crate) | 0.18 s | 1.08 times | 2.1 s | 342 MB | 45 | 0.25 ms | 5.71 ms | 19.97 ms | 71 ms |
-| Kreuzberg (Rust core, Python) | 0.99 s | 5.85 times | 11.4 s | 1,533 MB | 0 | 1.33 ms | 33.57 ms | 127.98 ms | 610 ms |
-| striprtf (Python) | 2.36 s | 14.00 times | 28.9 s | 475 MB | 0 | 3.51 ms | 131.80 ms | 338.28 ms | 809 ms |
-| pandoc (a process a file) | 20.98 s | 124.38 times | 355.7 s | 6,453 MB | 15 | 187.17 ms | 823.88 ms | 2012.19 ms | 8479 ms |
+| rtf-parser (Rust crate) | 0.16 s | 0.98 times | 2.0 s | 362 MB | 45 | 0.26 ms | 6.91 ms | 17.91 ms | 62 ms |
+| **go-fast-rtf** | 0.17 s |  | 2.0 s | 155 MB | 4 | 0.39 ms | 7.94 ms | 21.42 ms | 60 ms |
+| Kreuzberg (Rust core, Python) | 0.96 s | 5.78 times | 11.3 s | 1,665 MB | 0 | 1.35 ms | 32.70 ms | 143.22 ms | 591 ms |
+| striprtf (Python) | 2.32 s | 14.00 times | 30.3 s | 526 MB | 0 | 3.65 ms | 118.28 ms | 352.31 ms | 836 ms |
+| pandoc (a process a file) | 21.17 s | 128.02 times | 360.2 s | 6,185 MB | 15 | 191.32 ms | 784.64 ms | 2115.29 ms | 8586 ms |
 
 go-fast-rtf's 4 failures are files that are not RTF (one plain UTF-8 text, three PHP warning pages, served as RTF); it refuses them as not RTF, where the other tools give their bytes as text.
 
@@ -40,9 +40,9 @@ Go's garbage collector can be given more memory for less work with `GOGC` in the
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 0.92 s | 24 MB | 0.17 s | 147 MB |
-| 200 | 0.87 s | 32 MB | 0.15 s | 174 MB |
-| 400 | 0.84 s | 50 MB | 0.15 s | 221 MB |
+| 100 (default) | 0.89 s | 29 MB | 0.16 s | 130 MB |
+| 200 | 0.85 s | 31 MB | 0.15 s | 157 MB |
+| 400 | 0.83 s | 52 MB | 0.14 s | 337 MB |
 
 ### Accuracy
 

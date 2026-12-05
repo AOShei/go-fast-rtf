@@ -7,13 +7,13 @@ library and go-fast modules only.
 
 **Status: v0.10.2 (2026-12-05), on go-fast-core v0.4.5 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md).
 
-**Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory), measured with v0.10.0 on 2026-12-04; go-fast-rtf is the fastest of the tools measured, with the highest accuracy:
+**Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory), measured with v0.10.1 on 2026-12-05; go-fast-rtf is the fastest of the tools measured with one worker and level with the `rtf-parser` crate with 24 (0.17 s against 0.16 s; `rtf-parser` fails on 45 files), with the highest accuracy:
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 0.92 s | 24 MB | 0.17 s | 147 MB |
-| 200 | 0.87 s | 32 MB | 0.15 s | 174 MB |
-| 400 | 0.84 s | 50 MB | 0.15 s | 221 MB |
+| 100 (default) | 0.89 s | 29 MB | 0.16 s | 130 MB |
+| 200 | 0.85 s | 31 MB | 0.15 s | 157 MB |
+| 400 | 0.83 s | 52 MB | 0.14 s | 337 MB |
 
 ## Using it
 

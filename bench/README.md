@@ -9,18 +9,18 @@ The tables are in [`comparison.md`](comparison.md). This file says what they sho
 
 ## What the comparison shows
 
-The input is 1,250 RTF files, 241 MB, found in Common Crawl and kept as served. Every tool measured again on 2026-12-04, go-fast-rtf at v0.10.0 (go-fast-core v0.4.2).
+The input is 1,250 RTF files, 241 MB, found in Common Crawl and kept as served. Every tool measured again on 2026-12-05, go-fast-rtf at v0.10.1 (go-fast-core v0.4.5; v0.10.2 changes only how an object's picture names its embedded document).
 
-- **Speed.** With one worker, go-fast-rtf reads them all in 0.89 s, the fastest of all tools.
-  - The Rust `rtf-parser` crate takes 0.97 s, fails on 45 files and its text scores far lower (F1 0.670).
-  - Every other tool is slower: Kreuzberg 7.3 times, striprtf 20 times, pandoc (one process per file) about 150 times.
-  - With 24 workers, go-fast-rtf takes 0.17 s, `rtf-parser` 0.18 s, Kreuzberg 0.99 s, striprtf 2.4 s and pandoc 21 s.
-- **The slowest file.** go-fast-rtf's slowest file took 24 ms with one worker and `rtf-parser`'s 33 ms. Kreuzberg and striprtf each had a file taking 435 to 461 ms, and pandoc one taking 2.0 s.
-- **Memory.** With one worker, go-fast-rtf peaks at 24 MB, the least of all. With 24 workers it peaks at 144 MB. The others peak at:
-  - `rtf-parser`: 342 MB;
-  - striprtf: 475 MB;
-  - Kreuzberg: 1.5 GB;
-  - pandoc: 6.5 GB.
+- **Speed.** With one worker, go-fast-rtf reads them all in 0.92 s, the fastest of all tools.
+  - The Rust `rtf-parser` crate takes 0.96 s, fails on 45 files and its text scores far lower (F1 0.670).
+  - Every other tool is slower: Kreuzberg 7.1 times, striprtf 20 times, pandoc (one process per file) about 150 times.
+  - With 24 workers, go-fast-rtf takes 0.17 s, `rtf-parser` 0.16 s (2% less; on 2026-12-04 it took 0.18 s), Kreuzberg 0.96 s, striprtf 2.3 s and pandoc 21 s.
+- **The slowest file.** go-fast-rtf's slowest file took 25 ms with one worker and `rtf-parser`'s 34 ms. Kreuzberg and striprtf each had a file taking 439 to 450 ms, and pandoc one taking 2.0 s.
+- **Memory.** With one worker, go-fast-rtf peaks at 28 MB, the least of all. With 24 workers it peaks at 155 MB. The others peak at:
+  - `rtf-parser`: 362 MB;
+  - striprtf: 526 MB;
+  - Kreuzberg: 1.7 GB;
+  - pandoc: 6.2 GB.
 - **Accuracy.** The reference is LibreOffice's text export of 283 files chosen at random. go-fast-rtf has the highest F1 of all tools:
 
   | Tool | F1 |
@@ -40,9 +40,9 @@ Go's garbage collector can be given more memory for less work, with `GOGC` in th
 
 | `GOGC` | One worker | Peak | 24 workers | Peak |
 |---|---|---|---|---|
-| 100 (default) | 0.92 s | 24 MB | 0.17 s | 147 MB |
-| 200 | 0.87 s | 32 MB | 0.15 s | 174 MB |
-| 400 | 0.84 s | 50 MB | 0.15 s | 221 MB |
+| 100 (default) | 0.89 s | 29 MB | 0.16 s | 130 MB |
+| 200 | 0.85 s | 31 MB | 0.15 s | 157 MB |
+| 400 | 0.83 s | 52 MB | 0.14 s | 337 MB |
 
 ## How it is measured
 

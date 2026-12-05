@@ -56,6 +56,8 @@
 //	                          with no character in their code page
 //	input.trailing_data       data follows the document's closing brace; its
 //	                          text is in the stored part as after_end
+//	input.stream_damaged      an embedded object's compound file could not be
+//	                          read to its end; what was read is handed on
 //	image.unsupported_encoding
 //	structure.heading_level_clamped
 package gofastrtf

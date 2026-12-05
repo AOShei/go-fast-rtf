@@ -28,9 +28,10 @@ const (
 	// DefaultMaxInputBytes bounds the size of the file.
 	DefaultMaxInputBytes = 1 << 30
 	// DefaultMaxDecodedBytes bounds the bytes decoded from the hexadecimal
-	// or binary data of pictures and embedded objects that are kept: the
-	// pictures' bytes when Options.Images is ImagesData, and the embedded
-	// objects handed to Options.Child.
+	// or binary data of pictures and embedded objects that are kept, and
+	// the HTML a document encapsulates (\fromhtml1): the pictures' bytes
+	// when Options.Images is ImagesData, and the embedded objects and the
+	// HTML handed to Options.Child.
 	DefaultMaxDecodedBytes = 1 << 30
 	// DefaultMaxGroupDepth bounds how deeply groups may nest. Groups
 	// nested deeper are not read, and the body carries limit.exceeded.
@@ -141,9 +142,15 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 	if err != nil {
 		return nil, err
 	}
+	// The HTML's document, when there is one, is the first child, before
+	// the objects the RTF holds.
+	before := 0
+	if html != nil {
+		before = 1
+	}
 	doc, err := reader.Read(ctx, io.NewSectionReader(r, start, size-start), reader.Config{
 		Opts: opts, MaxGroupDepth: depth, Decode: dec, Text: text,
-		DropBody: hasBlocks(html), Base: start,
+		DropBody: hasBlocks(html), Base: start, ChildrenBefore: before,
 	})
 	if err != nil {
 		if ctx.Err() != nil {

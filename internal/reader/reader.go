@@ -33,6 +33,10 @@ type Config struct {
 	// Base is where the stream begins in the file: blocks' offsets are in
 	// the file's bytes.
 	Base int64
+	// ChildrenBefore is the number of children the caller puts before the
+	// document's own (the HTML a \fromhtml1 document encapsulates), so
+	// that an object's picture numbers its document among them all.
+	ChildrenBefore int
 }
 
 // chr holds the character properties.

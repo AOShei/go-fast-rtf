@@ -191,7 +191,7 @@ func (l *Lexer) unread() {
 // of the input it gives a token of Kind EOF, and keeps doing so.
 func (l *Lexer) Next(t *Token) {
 	for {
-		start := l.pos
+		var start int
 		if l.dash {
 			l.dash = false
 			// The '-' is the byte before pos, kept in the window: the run

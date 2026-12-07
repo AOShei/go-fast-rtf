@@ -302,6 +302,8 @@ go test -run TestCorpus -v .                  # with the public corpus
 go test -run XXX -bench BenchmarkExtract .    # with the public corpus
 ```
 
+Every fuzz target in `.github/fuzz-targets.txt` is fuzzed for 20 seconds on every change and for 20 minutes every night, each night going on from what the earlier nights found.
+
 Every fixture is written by the tests themselves. `TestCorpus` and
 `BenchmarkExtract` read the series' public corpus (`GOFAST_CORPUS`, or
 `../.testdata/corpus`) and are skipped without it; no corpus file is in

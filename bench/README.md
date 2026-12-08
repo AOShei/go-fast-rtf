@@ -9,7 +9,7 @@ The tables are in [`comparison.md`](comparison.md). This file says what they sho
 
 ## What the comparison shows
 
-The input is 1,250 RTF files, 241 MB, found in Common Crawl and kept as served. Every tool measured again on 2026-12-05, go-fast-rtf at v0.10.1 (go-fast-core v0.4.5; v0.10.2 changes only how an object's picture names its embedded document).
+The input is 1,250 RTF files, 241 MB, found in Common Crawl and kept as served. Every tool measured again on 2026-12-05, go-fast-rtf at v0.10.1 (go-fast-core v0.4.5; v0.10.2 changes only how an object's picture names its embedded document). `godoc` now builds v0.11.0, the first release at github.com/go-fast-docs; the figures here are those of v0.10.1.
 
 - **Speed.** With one worker, go-fast-rtf reads them all in 0.92 s, the fastest of all tools.
   - The Rust `rtf-parser` crate takes 0.96 s, fails on 45 files and its text scores far lower (F1 0.670).

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.11.0
+
+- **The module moved to `github.com/go-fast-docs/go-fast-rtf`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-rtf`, from the Go module proxy.
+- Pins go-fast-core v0.5.0, the same move for core: its types now come from `github.com/go-fast-docs/go-fast-core`, which is why the minor version goes up. The documents the library returns are unchanged.
+- The command's note for an embedded file it does not read, which points to the command gofast and appears in the document's warnings, names `github.com/go-fast-docs/go-fast`.
+
 ## v0.10.2
 
 - **The picture an object shows names its document also after encapsulated HTML.** In a document that encapsulates HTML (`\fromhtml1`), the HTML's document is the first child; when it gives no blocks (the child extractor refuses HTML, or the decode limit keeps it back), the RTF is read, and the picture in an `\object`'s `\result` named the child before its object's document (`Attrs["child"]` one too low). It now counts the HTML's document. `TestObjectPictureNamesChildAfterHTML`.

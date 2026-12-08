@@ -3,8 +3,8 @@ package gofastrtf
 import (
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/symbol"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/symbol"
 )
 
 // TestSymbolFonts checks that text in Symbol, Wingdings and Webdings is

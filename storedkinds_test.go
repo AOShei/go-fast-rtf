@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	gofastrtf "github.com/AOShei/go-fast-rtf"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	gofastrtf "github.com/go-fast-docs/go-fast-rtf"
 )
 
 // Every Attrs["stored"] value the library writes is in core's

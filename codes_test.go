@@ -3,7 +3,7 @@ package gofastrtf
 import (
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
 )
 
 // TestSharedCodes: the events go-fast-core has codes for are raised with

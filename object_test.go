@@ -7,8 +7,8 @@ import (
 	"io"
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/cfb/cfbtest"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/cfb/cfbtest"
 )
 
 // ole1 is the \objdata of an embedded OLE 1.0 object of a class: its

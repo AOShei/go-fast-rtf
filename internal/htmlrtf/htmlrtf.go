@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-rtf/internal/token"
+	"github.com/go-fast-docs/go-fast-rtf/internal/token"
 )
 
 // Result is what Extract found.

@@ -3,7 +3,7 @@ package gofastrtf
 import (
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // wordStyle is a document in the shape Word writes: font table with

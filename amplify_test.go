@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	gofastcore "github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/cfb/cfbtest"
-	"github.com/AOShei/go-fast-core/limittest"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/cfb/cfbtest"
+	"github.com/go-fast-docs/go-fast-core/limittest"
 )
 
 // TestAmplification checks that an RTF file that declares far more than

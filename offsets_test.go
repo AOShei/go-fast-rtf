@@ -8,7 +8,7 @@ import (
 	"github.com/go-fast-docs/go-fast-core"
 )
 
-// Every block of an RTF file has its place in the file (Loc.Offset and
+// Every block of an RTF file records its location in the file (Loc.Offset and
 // Loc.Length): a paragraph from the token that gives it its first
 // character to the end of the one that ends it; a table, and each of its
 // rows, over their paragraphs; a footnote over its own paragraphs; a

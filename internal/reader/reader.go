@@ -14,11 +14,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-core/numbering"
-	"github.com/AOShei/go-fast-core/symbol"
-	"github.com/AOShei/go-fast-rtf/internal/token"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/numbering"
+	"github.com/go-fast-docs/go-fast-core/symbol"
+	"github.com/go-fast-docs/go-fast-rtf/internal/token"
 )
 
 // Config is what the reader is told besides the input.

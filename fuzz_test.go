@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/cfb/cfbtest"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/cfb/cfbtest"
 )
 
 // FuzzExtract checks that no input makes the extractor panic, run away or

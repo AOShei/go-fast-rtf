@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/fieldcode"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/fieldcode"
 )
 
 // displayOf returns what the file declares about the display of text with

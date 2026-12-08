@@ -3,7 +3,7 @@ package gofastrtf
 import (
 	"testing"
 
-	gofastcore "github.com/AOShei/go-fast-core"
+	gofastcore "github.com/go-fast-docs/go-fast-core"
 )
 
 // TestStyleKinds checks that a paragraph style's name declares its kind

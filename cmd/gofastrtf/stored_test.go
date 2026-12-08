@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // TestStoredFlag checks every form of the -stored flag (go-fast-core's README, "Commands").

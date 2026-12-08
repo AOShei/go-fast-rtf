@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-core/numbering"
-	"github.com/AOShei/go-fast-core/symbol"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/numbering"
+	"github.com/go-fast-docs/go-fast-core/symbol"
 )
 
 // The definitions of lists: the list table (\listtable), each \list with

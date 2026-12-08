@@ -24,8 +24,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-rtf"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-rtf"
 )
 
 func main() {
@@ -93,7 +93,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	extractor := &gofastrtf.Extractor{MaxGroupDepth: *maxDepth}
 	// An object embedded in a document is read too if it is an RTF file.
 	// Anything else is listed only: the command gofast of
-	// github.com/AOShei/go-fast reads documents with files of other
+	// github.com/go-fast-docs/go-fast reads documents with files of other
 	// formats in them.
 	opts.Child = func(ctx context.Context, name, mime string, r io.ReaderAt, size int64, o *gofastcore.Options) (*gofastcore.Document, error) {
 		doc, err := extractor.Extract(ctx, r, size, o)

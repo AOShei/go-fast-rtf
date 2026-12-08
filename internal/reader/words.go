@@ -3,10 +3,10 @@ package reader
 import (
 	"strings"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-core/charset"
-	"github.com/AOShei/go-fast-core/clean"
-	"github.com/AOShei/go-fast-rtf/internal/token"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
+	"github.com/go-fast-docs/go-fast-core/clean"
+	"github.com/go-fast-docs/go-fast-rtf/internal/token"
 )
 
 // knownStar lists the destinations marked \* that this reader reads.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AOShei/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core"
 )
 
 // limitWarnings returns the messages of the limit.exceeded warnings in ws.

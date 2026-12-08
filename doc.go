@@ -1,5 +1,5 @@
 // Package gofastrtf extracts RTF documents into the shared document model
-// of the go-fast libraries (github.com/AOShei/go-fast-core).
+// of the go-fast libraries (github.com/go-fast-docs/go-fast-core).
 //
 // A document has one part, the body (part 1), and after it, when the file
 // stores data it never shows (document variables, custom properties, text

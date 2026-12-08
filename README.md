@@ -2,7 +2,7 @@
 
 Extracts RTF documents (Microsoft's Rich Text Format, specification 1.9.1)
 into the shared go-fast document model,
-[`gofastcore.Document`](https://github.com/AOShei/go-fast-core). Standard
+[`gofastcore.Document`](https://github.com/go-fast-docs/go-fast-core). Standard
 library and go-fast modules only.
 
 **Status: v0.10.2 (2026-12-05), on go-fast-core v0.4.5 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md).
@@ -19,8 +19,8 @@ library and go-fast modules only.
 
 ```go
 import (
-	"github.com/AOShei/go-fast-core" // package gofastcore
-	"github.com/AOShei/go-fast-rtf"  // package gofastrtf
+	"github.com/go-fast-docs/go-fast-core" // package gofastcore
+	"github.com/go-fast-docs/go-fast-rtf"  // package gofastrtf
 )
 
 doc, err := gofastrtf.ExtractFile(ctx, "letter.rtf", nil)
@@ -257,7 +257,7 @@ Table nesting deeper than 64 is taken as 64.
 ## The command
 
 ```
-go install github.com/AOShei/go-fast-rtf/cmd/gofastrtf@latest
+go install github.com/go-fast-docs/go-fast-rtf/cmd/gofastrtf@latest
 gofastrtf report.rtf                       # JSON
 gofastrtf -format markdown -exclude-display docs/
 ```
@@ -266,7 +266,7 @@ gofastrtf -format markdown -exclude-display docs/
 `-spans`, `-max-group-depth`, `-max-decoded-bytes`, `-max-text-bytes`,
 `-quiet`, `-o`, `-version`; `gofastrtf -h` lists them. An object
 embedded in a document is read if it is an RTF file; anything else is
-listed only (`child.unsupported`): the umbrella command `gofast` of [go-fast](https://github.com/AOShei/go-fast) reads documents with files of other formats in them. The render
+listed only (`child.unsupported`): the umbrella command `gofast` of [go-fast](https://github.com/go-fast-docs/go-fast) reads documents with files of other formats in them. The render
 flags are the same in every go-fast command and affect Markdown and text
 only; JSON always has everything:
 

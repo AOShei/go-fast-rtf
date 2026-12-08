@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/AOShei/go-fast-core"
-	"github.com/AOShei/go-fast-rtf/internal/htmlrtf"
-	"github.com/AOShei/go-fast-rtf/internal/reader"
+	"github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-rtf/internal/htmlrtf"
+	"github.com/go-fast-docs/go-fast-rtf/internal/reader"
 )
 
 // Values of Attrs["stored"] particular to RTF. It is core's value,

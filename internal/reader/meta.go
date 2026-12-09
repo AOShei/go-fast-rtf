@@ -335,9 +335,13 @@ func (r *reader) openEntry(g *group, name string) {
 	}
 }
 
-// fieldWarnings counts a field that refers outside the file or asks
-// another program for data, by its type as core's fieldcode reads it, the
-// same in .doc, .docx and .rtf. A LINK field whose result is a linked
+// fieldWarnings counts a field that refers outside the file, asks
+// another program for data, runs a macro when clicked (MACROBUTTON),
+// sends code to the printer (PRINT) or
+// is a link whose address runs a script (a HYPERLINK field to a
+// javascript: or vbscript: address, fieldcode.ScriptLink), by its type
+// and instruction as core's fieldcode reads them, the same in .doc,
+// .docx and .rtf. A LINK field whose result is a linked
 // object (linked), or an INCLUDEPICTURE field whose result is a picture
 // linked to a file (pictured), is one place with what it shows, which is
 // counted (core's README, input.external_reference), as go-fast-msbin and
@@ -352,6 +356,13 @@ func (r *reader) fieldWarnings(code string, linked, pictured bool) {
 		r.external++
 	case fieldcode.Active:
 		r.dde++
+	case fieldcode.Macro:
+		r.macroButtons++
+	case fieldcode.Print:
+		r.printFields++
+	}
+	if fieldcode.ScriptLink(code) {
+		r.scriptLinks++
 	}
 }
 

@@ -774,10 +774,11 @@ func TestDropDown(t *testing.T) {
 
 // TestFormFieldMacros: the macros a form field runs on entry and on exit
 // (\ffentrymcr, \ffexitmcr) are named on the field's note, in
-// Attrs["entry_macro"] and Attrs["exit_macro"], and counted in
-// input.active_content (info): their names are given, and their code is
-// not in the file. A form field outside a field has no note: its macros
-// are counted in input.unread_content too.
+// Attrs["entry_macro"] and Attrs["exit_macro"], and the field is counted
+// in input.active_content (info) as a field that runs a macro, once
+// however many it names, as go-fast-msbin counts it: their names are
+// given, and their code is not in the file. A form field outside a field
+// has no note: it is counted in input.unread_content too.
 func TestFormFieldMacros(t *testing.T) {
 	src := wrap(`\pard Name: {\field{\*\fldinst {FORMTEXT }{\*\formfield{\fftype0{\*\ffname Surname}{\*\ffentrymcr Check}{\*\ffexitmcr Done}}}}{\fldrslt Smith}}\par` +
 		`\pard Box: {\field{\*\fldinst {FORMCHECKBOX }{\*\formfield{\fftype1{\*\ffexitmcr Tick}}}}{\fldrslt }}\par`)
@@ -803,7 +804,7 @@ func TestFormFieldMacros(t *testing.T) {
 			active = append(active, w.Severity.String()+": "+w.Message)
 		}
 	}
-	if want := "info: 3 form field macros; none of it is run"; len(active) != 1 || active[0] != want {
+	if want := "info: 2 fields that run a macro; none of it is run"; len(active) != 1 || active[0] != want {
 		t.Errorf("active %q, want %q", active, want)
 	}
 	if doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) {
@@ -817,7 +818,7 @@ func TestFormFieldMacros(t *testing.T) {
 			unread = append(unread, w.Severity.String()+": "+w.Message)
 		}
 	}
-	if want := "warning: 1 form field macro whose name is not given"; len(unread) != 1 || unread[0] != want {
+	if want := "warning: 1 field that runs a macro (what it runs)"; len(unread) != 1 || unread[0] != want {
 		t.Errorf("unread %q, want %q", unread, want)
 	}
 }

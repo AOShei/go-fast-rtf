@@ -676,8 +676,11 @@ func (r *reader) openFormField(g *group) {
 	at := g.at
 	g.onClose = func() {
 		r.form = nil
-		// Counted as active content, given on the field's note.
-		r.formMacros += ff.macros()
+		// Counted as active content, once for the field, a field that
+		// runs a macro; the macros are given on the field's note.
+		if ff.macros() > 0 {
+			r.formMacros++
+		}
 		if f == nil {
 			for _, b := range r.formBlocks(ff, r.groupLoc(at)) {
 				r.deliver(r.top().flow, b)
@@ -687,12 +690,13 @@ func (r *reader) openFormField(g *group) {
 	}
 }
 
-// macrosNotGiven counts the macros a form field names that no field note
-// carries (a form field outside a field's instruction, or a field whose
-// note is not made), in input.unread_content.
+// macrosNotGiven counts a form field whose macros no field note carries
+// (a form field outside a field's instruction, or a field whose note is
+// not made), once, in input.unread_content, worded as go-fast-msbin words
+// a presentation's action whose target is not given.
 func (r *reader) macrosNotGiven(ff *formField) {
-	if n := ff.macros(); n > 0 {
-		r.unread[[2]string{"form field macro whose name is not given", "form field macros whose names are not given"}] += n
+	if ff.macros() > 0 {
+		r.unread[[2]string{"field that runs a macro (what it runs)", "fields that run a macro (what they run)"}]++
 	}
 }
 

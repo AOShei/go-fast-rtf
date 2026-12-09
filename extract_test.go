@@ -772,6 +772,56 @@ func TestDropDown(t *testing.T) {
 	}
 }
 
+// TestFormFieldMacros: the macros a form field runs on entry and on exit
+// (\ffentrymcr, \ffexitmcr) are named on the field's note, in
+// Attrs["entry_macro"] and Attrs["exit_macro"], and counted in
+// input.active_content (info): their names are given, and their code is
+// not in the file. A form field outside a field has no note: its macros
+// are counted in input.unread_content too.
+func TestFormFieldMacros(t *testing.T) {
+	src := wrap(`\pard Name: {\field{\*\fldinst {FORMTEXT }{\*\formfield{\fftype0{\*\ffname Surname}{\*\ffentrymcr Check}{\*\ffexitmcr Done}}}}{\fldrslt Smith}}\par` +
+		`\pard Box: {\field{\*\fldinst {FORMCHECKBOX }{\*\formfield{\fftype1{\*\ffexitmcr Tick}}}}{\fldrslt }}\par`)
+	doc := extract(t, src, nil)
+	var notes []gofastcore.Block
+	for _, b := range blocks(doc) {
+		if b.Kind == gofastcore.KindNote {
+			notes = append(notes, b)
+		}
+	}
+	if len(notes) != 2 {
+		t.Fatalf("notes %+v", notes)
+	}
+	if a := notes[0].Attrs; notes[0].Text != "FORMTEXT" || a["entry_macro"] != "Check" || a["exit_macro"] != "Done" || a[gofastcore.AttrField] != "Surname" {
+		t.Errorf("text field note %+v", notes[0])
+	}
+	if a := notes[1].Attrs; notes[1].Text != "FORMCHECKBOX" || a["exit_macro"] != "Tick" || a["entry_macro"] != "" {
+		t.Errorf("check box note %+v", notes[1])
+	}
+	var active []string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputActiveContent {
+			active = append(active, w.Severity.String()+": "+w.Message)
+		}
+	}
+	if want := "info: 3 form field macros; none of it is run"; len(active) != 1 || active[0] != want {
+		t.Errorf("active %q, want %q", active, want)
+	}
+	if doc.Parts[0].Has(gofastcore.WarnInputUnreadContent) {
+		t.Errorf("unread %+v", doc.Parts[0].Warnings)
+	}
+
+	doc = extract(t, wrap(`\pard Loose {\*\formfield{\fftype0{\*\ffentrymcr Lone}}}\par`), nil)
+	var unread []string
+	for _, w := range doc.Parts[0].Warnings {
+		if w.Code == gofastcore.WarnInputUnreadContent {
+			unread = append(unread, w.Severity.String()+": "+w.Message)
+		}
+	}
+	if want := "warning: 1 form field macro whose name is not given"; len(unread) != 1 || unread[0] != want {
+		t.Errorf("unread %q, want %q", unread, want)
+	}
+}
+
 // TestFormFields checks that a form field's note names it (\*\ffname)
 // and that a ticked check box (\fftype1) gives a paragraph "checked"
 // with control checkbox and the field's name after it, at the field's

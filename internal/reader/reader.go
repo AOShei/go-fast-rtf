@@ -295,8 +295,10 @@ type reader struct {
 	// read to its end.
 	damagedObjects int
 	// dde counts DDE and DDEAUTO fields, activeX ActiveX controls
-	// (\objocx): what asks another program to run.
+	// (\objocx): what asks another program to run; formMacros the macros
+	// form fields name to run on entry or exit (\ffentrymcr, \ffexitmcr).
 	dde, activeX    int
+	formMacros      int
 	unread          map[[2]string]int // by the names of one and several
 	sawImage        bool
 	pictN           int
@@ -1157,6 +1159,7 @@ func (r *reader) finish() {
 	if msg := gofastcore.ActiveContentMessage([]gofastcore.Active{
 		{N: r.dde, One: "DDE field", Many: "DDE fields"},
 		{N: r.activeX, One: "ActiveX control", Many: "ActiveX controls"},
+		{N: r.formMacros, One: "form field macro", Many: "form field macros"},
 	}); msg != "" {
 		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}

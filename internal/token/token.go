@@ -557,7 +557,7 @@ var names = []string{
 	"eighteen", "eighteenth", "eighth", "eightieth", "eighty", "eleven",
 	"eleventh", "emdash", "emf", "emfblip", "emspace", "endash", "enspace",
 	"equation", "equations", "errors", "f", "fHidden", "fHorizRule",
-	"facingp", "fcharset", "ffdefres", "ffl", "ffname", "ffres", "fftype", "field", "fifteen", "fifteenth",
+	"facingp", "fcharset", "ffdefres", "ffentrymcr", "ffexitmcr", "ffl", "ffname", "ffres", "fftype", "field", "fifteen", "fifteenth",
 	"fifth", "fiftieth", "fifty", "filetbl", "first", "five", "fldinst",
 	"fldrslt", "fmt", "fonttbl", "footer", "footerf", "footerl", "footerr",
 	"footnote", "formfield", "fortieth", "forty", "four", "fourteen",

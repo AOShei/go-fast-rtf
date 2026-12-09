@@ -304,6 +304,7 @@ type reader struct {
 	formMacros      int
 	macroButtons    int
 	scriptLinks     int
+	printFields     int               // PRINT fields, which send code to the printer
 	unread          map[[2]string]int // by the names of one and several
 	sawImage        bool
 	pictN           int
@@ -1169,6 +1170,7 @@ func (r *reader) finish() {
 		// text:execute-macro field.
 		{N: r.formMacros + r.macroButtons, One: "field that runs a macro", Many: "fields that run a macro"},
 		// Worded as go-fast-html words a link to such an address.
+		{N: r.printFields, One: "field that sends code to the printer", Many: "fields that send code to the printer"},
 		{N: r.scriptLinks, One: "address that runs a script (javascript:, vbscript:)", Many: "addresses that run a script (javascript:, vbscript:)"},
 	}); msg != "" {
 		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)

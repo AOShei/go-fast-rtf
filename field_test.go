@@ -58,6 +58,8 @@ func TestFieldWarnings(t *testing.T) {
 		{"script links", field(`hyperlink "VBScript:MsgBox(1)" \\o "Tip"`) + field(`HYPERLINK \\h "javascript:x"`), 0, 2},
 		{"place link", field(`HYPERLINK \\l "javascript"`), 0, 0},
 		{"web link", field(`HYPERLINK "https://example.org/"`), 0, 0},
+		{"print", field(`PRINT \\p page "0 0 moveto"`) + field(`print 27`), 0, 2},
+		{"print date", field(`PRINTDATE`), 0, 0},
 		{"database", field(`DATABASE \\d "C:\\\\data\\\\orders.mdb" \\s "SELECT * FROM Orders"`), 1, 0},
 		{"referenced document", field(`RD "chapter2.doc" \\f`) + field(`rd chapter3.doc`), 2, 0},
 		// Counted by the \objocx object of its result, not its instruction.

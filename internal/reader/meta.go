@@ -336,7 +336,8 @@ func (r *reader) openEntry(g *group, name string) {
 }
 
 // fieldWarnings counts a field that refers outside the file, asks
-// another program for data, runs a macro when clicked (MACROBUTTON) or
+// another program for data, runs a macro when clicked (MACROBUTTON),
+// sends code to the printer (PRINT) or
 // is a link whose address runs a script (a HYPERLINK field to a
 // javascript: or vbscript: address, fieldcode.ScriptLink), by its type
 // and instruction as core's fieldcode reads them, the same in .doc,
@@ -357,6 +358,8 @@ func (r *reader) fieldWarnings(code string, linked, pictured bool) {
 		r.dde++
 	case fieldcode.Macro:
 		r.macroButtons++
+	case fieldcode.Print:
+		r.printFields++
 	}
 	if fieldcode.ScriptLink(code) {
 		r.scriptLinks++

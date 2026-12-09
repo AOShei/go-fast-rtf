@@ -105,7 +105,7 @@ func (r *reader) openShape(g *group) {
 		}
 		if !s.textBox {
 			// WordArt: the shape's text, where a text box's would be.
-			for _, b := range r.wordArtBlocks(s.wordArt, s.wordArtBuf) {
+			for _, b := range r.wordArtBlocks(s.wordArt, s.wordArtBuf, r.groupLoc(at)) {
 				r.holdBlock(&b)
 				out = append(out, boxed{parent: top.flow, b: b})
 			}
@@ -140,15 +140,16 @@ func (r *reader) openShape(g *group) {
 // or a picture draws as a picture of letters, as a paragraph for each of
 // its lines, as go-fast-msbin reads it in a slide and a sheet; in a
 // header they become header blocks. buf is where it was read, to report a
-// cut. The caller holds their cost.
-func (r *reader) wordArtBlocks(text string, buf *strbuf) []gofastcore.Block {
+// cut; loc is the location of the shape or picture that draws it, which
+// each block records. The caller holds their cost.
+func (r *reader) wordArtBlocks(text string, buf *strbuf, loc gofastcore.Location) []gofastcore.Block {
 	if text == "" || r.cfg.DropBody {
 		return nil
 	}
 	var out []gofastcore.Block
 	for _, line := range strings.Split(text, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
-			out = append(out, gofastcore.Block{Kind: gofastcore.KindParagraph, Text: line})
+			out = append(out, gofastcore.Block{Kind: gofastcore.KindParagraph, Text: line, Loc: loc})
 		}
 	}
 	r.cutBuf(atBody, "WordArt text (gtextUNICODE) is cut at", buf)
@@ -484,7 +485,7 @@ func (r *reader) endPict(p *pict) {
 	// The text of WordArt drawn as this picture follows it (core's rule
 	// for authors 10), and stands alone with ImagesNone.
 	defer func() {
-		for _, b := range r.wordArtBlocks(p.wordArt, p.wordArtBuf) {
+		for _, b := range r.wordArtBlocks(p.wordArt, p.wordArtBuf, r.groupLoc(p.at)) {
 			if r.shape != nil && !r.inShapeBox() {
 				r.shape.images = append(r.shape.images, b)
 			} else {

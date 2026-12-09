@@ -761,12 +761,80 @@ func TestDropDown(t *testing.T) {
 	if len(bs) != 3 || bs[0].Text != "Pick: Red" {
 		t.Fatalf("got %s", dump(doc))
 	}
-	c := bs[1]
-	if c.Kind != gofastcore.KindNote || c.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteChoices || c.Text != "Red\nGreen" || c.Attrs[gofastcore.AttrField] != "Colour" || c.Display != 0 {
+	// The field's note, named, then its values, as go-fast-ooxml gives a
+	// Word drop-down form field's.
+	if bs[1].Text != "FORMDROPDOWN" || bs[1].Attrs[gofastcore.AttrField] != "Colour" {
+		t.Errorf("field %+v", bs[1])
+	}
+	c := bs[2]
+	if c.Kind != gofastcore.KindNote || c.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteChoices || c.Text != "Red\nGreen" || c.Attrs[gofastcore.AttrField] != "Colour" || c.Display != 0 || c.Loc != bs[1].Loc {
 		t.Errorf("choices %+v", c)
 	}
-	if bs[2].Text != "FORMDROPDOWN" {
-		t.Errorf("field %+v", bs[2])
+}
+
+// TestFormFields checks that a form field's note names it (\*\ffname)
+// and that a ticked check box (\fftype1) gives a paragraph "checked"
+// with control checkbox and the field's name after it, at the field's
+// location, as go-fast-ooxml gives a Word FORMCHECKBOX: \ffres 1 is
+// ticked and 0 not; \ffres 25, or none, says the default (\ffdefres) is
+// the state. An unticked box gives nothing more than its note.
+func TestFormFields(t *testing.T) {
+	box := func(name, res string) string {
+		return `{\field{\*\fldinst {FORMCHECKBOX }{\*\formfield{\fftype1\ffprot0` + res + `{\*\ffname ` + name + `}}}}{\fldrslt }}`
+	}
+	cases := []struct {
+		name, res string
+		checked   bool
+	}{
+		{"Ticked", `\ffres1\ffdefres0`, true},
+		{"Unticked", `\ffres0\ffdefres1`, false},
+		{"Default", `\ffres25\ffdefres1`, true},
+		{"DefaultOff", `\ffres25\ffdefres0`, false},
+		{"NoResult", `\ffdefres1`, true},
+	}
+	var body strings.Builder
+	for _, c := range cases {
+		body.WriteString(`\pard ` + c.name + `: ` + box(c.name, c.res) + `\par`)
+	}
+	body.WriteString(`\pard Name: {\field{\*\fldinst {FORMTEXT }{\*\formfield{\fftype0\ffres0{\*\ffname Surname}}}}{\fldrslt Smith}}\par`)
+	src := wrap(body.String())
+	bs := blocks(extract(t, src, nil))
+	i := 0
+	next := func() gofastcore.Block {
+		if i >= len(bs) {
+			t.Fatalf("too few blocks: %+v", bs)
+		}
+		i++
+		return bs[i-1]
+	}
+	for _, c := range cases {
+		if p := next(); p.Kind != gofastcore.KindParagraph || p.Text != c.name+":" {
+			t.Fatalf("%s: paragraph %+v", c.name, p)
+		}
+		note := next()
+		if note.Text != "FORMCHECKBOX" || note.Attrs[gofastcore.AttrNoteType] != gofastcore.NoteField || note.Attrs[gofastcore.AttrField] != c.name {
+			t.Errorf("%s: note %+v", c.name, note)
+		}
+		group := box(c.name, c.res)
+		if l := note.Loc; l.Offset+l.Length > int64(len(src)) || src[l.Offset:l.Offset+l.Length] != group {
+			t.Errorf("%s: note loc %+v", c.name, l)
+		}
+		if !c.checked {
+			continue
+		}
+		b := next()
+		if b.Kind != gofastcore.KindParagraph || b.Text != "checked" || len(b.Attrs) != 2 || b.Attrs["control"] != "checkbox" || b.Attrs[gofastcore.AttrField] != c.name || b.Loc != note.Loc || b.Display != 0 {
+			t.Errorf("%s: state %+v", c.name, b)
+		}
+	}
+	if p := next(); p.Text != "Name: Smith" {
+		t.Errorf("text field paragraph %+v", p)
+	}
+	if note := next(); note.Text != "FORMTEXT" || note.Attrs[gofastcore.AttrField] != "Surname" {
+		t.Errorf("text field note %+v", note)
+	}
+	if i != len(bs) {
+		t.Errorf("more blocks: %+v", bs[i:])
 	}
 }
 
@@ -950,6 +1018,33 @@ func TestWordArtPicture(t *testing.T) {
 			if bs[i].Kind != k {
 				t.Errorf("%v: block %d is %s", c.images, i, bs[i].Kind)
 			}
+		}
+	}
+}
+
+// TestWordArtLoc checks that each block of WordArt text records the
+// location of the shape or picture group that draws it, in the body and
+// in a header: every block records its location.
+func TestWordArtLoc(t *testing.T) {
+	head := `{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 136}}{\sp{\sn gtextUNICODE}{\sv CONFIDENTIAL}}}}`
+	body := `{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 136}}{\sp{\sn gtextUNICODE}{\sv First line\'0aSecond line}}}}`
+	pict := `{\pict{\*\picprop{\sp{\sn gtextUNICODE}{\sv Summer 2025}}{\sp{\sn fGtext}{\sv 1}}}\wmetafile8 0100}`
+	src := wrap(`{\header \pard ` + head + `Head\par}\pard Before ` + body + `after.\par\pard Title: ` + pict + `\par`)
+	for _, images := range []gofastcore.ImageMode{gofastcore.ImagesMeta, gofastcore.ImagesNone} {
+		want := map[string]string{"CONFIDENTIAL": head, "First line": body, "Second line": body, "Summer 2025": pict}
+		for _, b := range blocks(extract(t, src, &gofastcore.Options{Images: images})) {
+			group, ok := want[b.Text]
+			if !ok {
+				continue
+			}
+			delete(want, b.Text)
+			l := b.Loc
+			if l.Length <= 0 || l.Offset+l.Length > int64(len(src)) || src[l.Offset:l.Offset+l.Length] != group {
+				t.Errorf("%v: %s %q: loc %+v, want its group at %d", images, b.Kind, b.Text, l, strings.Index(src, group))
+			}
+		}
+		if len(want) != 0 {
+			t.Errorf("%v: no block for %v", images, want)
 		}
 	}
 }

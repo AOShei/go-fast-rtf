@@ -1124,7 +1124,7 @@ func (r *reader) finish() {
 	}
 	if r.inserted+r.deleted > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextTrackedChanges,
-			strconv.Itoa(r.inserted)+" insertions, "+strconv.Itoa(r.deleted)+" deletions; text is given with all changes accepted")
+			trackedMessage(r.inserted, r.deleted))
 	}
 	if r.removed > 0 {
 		part.Warn(gofastcore.SeverityInfo, gofastcore.WarnTextControlCharactersRemoved, controlsMessage(r.removed))
@@ -1548,6 +1548,23 @@ func controlsMessage(n int) string {
 		return "1 control character with no meaning as text was removed from the text"
 	}
 	return strconv.Itoa(n) + " control characters with no meaning as text were removed from the text"
+}
+
+// trackedMessage words the tracked-changes warning, each count in the
+// singular or plural by its number, as go-fast-ooxml words it.
+func trackedMessage(inserted, deleted int) string {
+	return counted(inserted, " insertion", " insertions") + ", " +
+		counted(deleted, " deletion", " deletions") +
+		"; text is given with all changes accepted"
+}
+
+// counted is n followed by one when n is 1, by many otherwise (each with
+// its leading space, so that neither reads as a control word's name).
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "1" + one
+	}
+	return strconv.Itoa(n) + many
 }
 
 // unmapped is the character of a byte or a pair of bytes that is not

@@ -45,8 +45,12 @@
 //	text.control_characters_removed  control characters with no meaning as
 //	                          text were removed; the message gives the count
 //	input.unread_content      content this version does not read (an
-//	                          equation); the message names it
-//	input.active_content      a DDE or DDEAUTO field, or an ActiveX control
+//	                          equation; the macros of a form field outside
+//	                          a field, which no note names); the message
+//	                          names it
+//	input.active_content      a DDE or DDEAUTO field, an ActiveX control,
+//	                          or a macro a form field runs on entry or
+//	                          exit (named on the field's note)
 //	input.external_reference  a linked object, an INCLUDEPICTURE,
 //	                          INCLUDETEXT, INCLUDE, LINK or IMPORT field, a
 //	                          remote template

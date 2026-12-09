@@ -256,6 +256,7 @@ func (r *reader) openField(g *group) {
 			f.parent.form, f.form = f.form, nil // given with the field it is written into
 		}
 		top := r.top()
+		noted := false
 		if code != "" {
 			// Every field is counted by its own instruction, a field
 			// nested in another's instruction too, as go-fast-msbin and
@@ -274,8 +275,16 @@ func (r *reader) openField(g *group) {
 					// go-fast-ooxml names a Word form field's.
 					b.Attrs[gofastcore.AttrField] = f.form.name
 				}
+				if f.form != nil {
+					// And the macros it runs on entry and on exit.
+					f.form.nameMacros(b.Attrs)
+				}
 				top.flow.after = append(top.flow.after, b)
+				noted = true
 			}
+		}
+		if f.form != nil && !noted {
+			r.macrosNotGiven(f.form)
 		}
 		if f.form != nil {
 			for _, b := range r.formBlocks(f.form, r.groupLoc(at)) {

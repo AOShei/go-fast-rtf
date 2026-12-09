@@ -21,7 +21,7 @@ var knownStar = map[string]bool{
 	"nesttableprops": true, "pn": true, "ud": true, "template": true,
 	"company": true, "manager": true, "category": true, "hlinkbase": true,
 	"footnote": true, "header": true, "footer": true,
-	"formfield": true, "ffname": true, "ffl": true,
+	"formfield": true, "ffname": true, "ffl": true, "ffentrymcr": true, "ffexitmcr": true,
 	"do": true, // a drawing object: its \dptxbxtext is read
 	"hl": true, // a hyperlink of a shape's property (pihlShape)
 }
@@ -535,7 +535,7 @@ func (r *reader) word(t *token.Token) {
 				ff.defRes = v
 			}
 		}
-	case "ffname", "ffl":
+	case "ffname", "ffl", "ffentrymcr", "ffexitmcr":
 		if ff := r.form; ff != nil {
 			b := newBuf(4096)
 			g.buf, g.dest = b, dBody
@@ -545,6 +545,15 @@ func (r *reader) word(t *token.Token) {
 				case name == "ffname":
 					ff.name = s
 					r.cutBuf(atBody, "form field names are cut at", b)
+				case name == "ffentrymcr" || name == "ffexitmcr":
+					// The macro the field runs on entry or on exit: its
+					// name; its code is not in the file.
+					r.cutBuf(atBody, "form field macro names are cut at", b)
+					if name == "ffentrymcr" {
+						ff.entryMacro = s
+					} else {
+						ff.exitMacro = s
+					}
 				case len(ff.choices) < maxChoices:
 					r.cutBuf(atBody, "form field choices are cut at", b)
 					if s != "" {
@@ -607,6 +616,36 @@ type formField struct {
 	res    int32
 	hasRes bool
 	defRes int32
+	// entryMacro and exitMacro name the macros the field runs on entry
+	// and on exit (\ffentrymcr, \ffexitmcr).
+	entryMacro, exitMacro string
+}
+
+// Attributes of a form field's note that name the macros it runs.
+const (
+	attrEntryMacro = "entry_macro"
+	attrExitMacro  = "exit_macro"
+)
+
+// macros counts the macros the field names.
+func (ff *formField) macros() int {
+	n := 0
+	for _, m := range [...]string{ff.entryMacro, ff.exitMacro} {
+		if m != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// nameMacros gives the macros the field names on its note's attributes.
+func (ff *formField) nameMacros(attrs map[string]string) {
+	if ff.entryMacro != "" {
+		attrs[attrEntryMacro] = ff.entryMacro
+	}
+	if ff.exitMacro != "" {
+		attrs[attrExitMacro] = ff.exitMacro
+	}
 }
 
 // checked reports whether the field is a ticked check box: its result,
@@ -637,11 +676,23 @@ func (r *reader) openFormField(g *group) {
 	at := g.at
 	g.onClose = func() {
 		r.form = nil
+		// Counted as active content, given on the field's note.
+		r.formMacros += ff.macros()
 		if f == nil {
 			for _, b := range r.formBlocks(ff, r.groupLoc(at)) {
 				r.deliver(r.top().flow, b)
 			}
+			r.macrosNotGiven(ff)
 		}
+	}
+}
+
+// macrosNotGiven counts the macros a form field names that no field note
+// carries (a form field outside a field's instruction, or a field whose
+// note is not made), in input.unread_content.
+func (r *reader) macrosNotGiven(ff *formField) {
+	if n := ff.macros(); n > 0 {
+		r.unread[[2]string{"form field macro whose name is not given", "form field macros whose names are not given"}] += n
 	}
 }
 

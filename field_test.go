@@ -51,6 +51,13 @@ func TestFieldWarnings(t *testing.T) {
 		{"backslash ends the type", field(`INCLUDEPICTURE\\d "a.png"`), 1, 0},
 		{"switch in braces", field(`{INCLUDEPICTURE}{\\d "a.png"}`), 1, 0},
 		{"longer word", field(`INCLUDETEXTS "a.doc"`), 0, 0},
+		{"macro button", field(`MACROBUTTON Envoyer Cliquez ici`), 0, 1},
+		{"macro buttons", field(`macrobutton "Normal.NewMacros.Run" Click`) + field(`MACROBUTTON Save Save`), 0, 2},
+		{"go to button", field(`GOTOBUTTON Fin Aller a la fin`), 0, 0},
+		{"script link", field(`HYPERLINK "javascript:alert(1)"`), 0, 1},
+		{"script links", field(`hyperlink "VBScript:MsgBox(1)" \\o "Tip"`) + field(`HYPERLINK \\h "javascript:x"`), 0, 2},
+		{"place link", field(`HYPERLINK \\l "javascript"`), 0, 0},
+		{"web link", field(`HYPERLINK "https://example.org/"`), 0, 0},
 		{"other fields", field(`PAGE`) + field(`HYPERLINK "https://example.com/"`) + field(`MERGEFIELD DDE`), 0, 0},
 		// Nested fields count once each, by their own instruction.
 		{"nested", field(`IF x = 1 ` + field(`INCLUDETEXT "a.doc"`) + ` ""`), 1, 0},
@@ -63,6 +70,47 @@ func TestFieldWarnings(t *testing.T) {
 		if ext, act := fieldCounts(t, doc); ext != c.ext || act != c.act {
 			t.Errorf("%s: external %d active %d, want %d %d\n%s", c.name, ext, act, c.ext, c.act, dump(doc))
 		}
+	}
+}
+
+// TestMacroButton checks that a MACROBUTTON field, which runs a macro
+// when clicked, and a HYPERLINK field whose address is javascript:, which
+// runs a script when followed, are active content, worded as
+// go-fast-msbin and go-fast-ooxml word them (and go-fast-odf a
+// text:execute-macro field, go-fast-html such a link), that their
+// instructions are their notes, and that the address is the link's.
+func TestMacroButton(t *testing.T) {
+	doc := extract(t, wrap(`\pard A {\field{\*\fldinst MACROBUTTON Envoyer Cliquez ici}{\fldrslt Cliquez ici}} `+
+		`{\field{\*\fldinst DDE excel "a.xls"}{\fldrslt 1}} {\field{\*\fldinst HYPERLINK "javascript:alert(1)"}{\fldrslt Click}}\par`),
+		&gofastcore.Options{Spans: true})
+	var got string
+	for _, w := range doc.Warnings {
+		if w.Code == gofastcore.WarnInputActiveContent {
+			got = w.Message
+		}
+	}
+	if want := "1 DDE field, 1 address that runs a script (javascript:, vbscript:), 1 field that runs a macro; none of it is run"; got != want {
+		t.Errorf("active content: %q, want %q", got, want)
+	}
+	var notes []string
+	for _, b := range blocks(doc) {
+		if b.Kind == gofastcore.KindNote {
+			notes = append(notes, b.Text)
+		}
+	}
+	if len(notes) != 3 || notes[0] != "MACROBUTTON Envoyer Cliquez ici" || notes[2] != `HYPERLINK "javascript:alert(1)"` {
+		t.Errorf("notes %q\n%s", notes, dump(doc))
+	}
+	links := 0
+	for _, b := range blocks(doc) {
+		for _, sp := range b.Spans {
+			if sp.Href == "javascript:alert(1)" && b.Text[sp.Start:sp.End] == "Click" {
+				links++
+			}
+		}
+	}
+	if links != 1 {
+		t.Errorf("the javascript: address is not the link's\n%s", dump(doc))
 	}
 }
 

@@ -296,9 +296,13 @@ type reader struct {
 	damagedObjects int
 	// dde counts DDE and DDEAUTO fields, activeX ActiveX controls
 	// (\objocx): what asks another program to run; formMacros the macros
-	// form fields name to run on entry or exit (\ffentrymcr, \ffexitmcr).
+	// form fields name to run on entry or exit (\ffentrymcr, \ffexitmcr);
+	// macroButtons MACROBUTTON fields, which run a macro when clicked;
+	// scriptLinks HYPERLINK fields whose address runs a script.
 	dde, activeX    int
 	formMacros      int
+	macroButtons    int
+	scriptLinks     int
 	unread          map[[2]string]int // by the names of one and several
 	sawImage        bool
 	pictN           int
@@ -1160,6 +1164,11 @@ func (r *reader) finish() {
 		{N: r.dde, One: "DDE field", Many: "DDE fields"},
 		{N: r.activeX, One: "ActiveX control", Many: "ActiveX controls"},
 		{N: r.formMacros, One: "form field macro", Many: "form field macros"},
+		// Worded as go-fast-msbin and go-fast-ooxml word a MACROBUTTON
+		// field, and go-fast-odf a text:execute-macro field.
+		{N: r.macroButtons, One: "field that runs a macro", Many: "fields that run a macro"},
+		// Worded as go-fast-html words a link to such an address.
+		{N: r.scriptLinks, One: "address that runs a script (javascript:, vbscript:)", Many: "addresses that run a script (javascript:, vbscript:)"},
 	}); msg != "" {
 		r.doc.Warn(gofastcore.SeverityInfo, gofastcore.WarnInputActiveContent, msg)
 	}

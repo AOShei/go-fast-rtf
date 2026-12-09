@@ -206,6 +206,7 @@ type field struct {
 	linked   bool // its result holds a linked object (\objlink, \objautlink)
 	pictured bool // its result holds a picture linked to a file (pibFlags)
 	parent   *field
+	form     *formField // the form field its instruction holds (\*\formfield)
 }
 
 // linkHref is where what is being read links to when it is in the result
@@ -250,25 +251,37 @@ func (r *reader) openField(g *group) {
 		r.fields = r.fields[:len(r.fields)-1]
 		code := cleanText(strings.ReplaceAll(f.instr.String(), "\n", " "))
 		r.cutBuf(atBody, "field instructions are cut at", f.instr)
-		if code == "" {
-			return
-		}
-		// Every field is counted by its own instruction, a field nested
-		// in another's instruction too, as go-fast-msbin and
-		// go-fast-ooxml count it. The parent's type is its own first
-		// word, so the nested field written into it is not counted again.
-		r.fieldWarnings(code, f.linked, f.pictured)
-		if f.inInstr && f.parent != nil {
-			for _, c := range "{ " + code + " }" {
-				f.parent.instr.addRune(c)
-			}
-			return
+		nested := f.inInstr && f.parent != nil
+		if nested && f.form != nil && f.parent.form == nil {
+			f.parent.form, f.form = f.form, nil // given with the field it is written into
 		}
 		top := r.top()
-		if top.flow == nil {
-			return
+		if code != "" {
+			// Every field is counted by its own instruction, a field
+			// nested in another's instruction too, as go-fast-msbin and
+			// go-fast-ooxml count it. The parent's type is its own first
+			// word, so the nested field written into it is not counted
+			// again.
+			r.fieldWarnings(code, f.linked, f.pictured)
+			if nested {
+				for _, c := range "{ " + code + " }" {
+					f.parent.instr.addRune(c)
+				}
+			} else if top.flow != nil {
+				b := r.fieldNote(code, r.groupLoc(at))
+				if f.form != nil && f.form.name != "" {
+					// A form field's note names it (\*\ffname), as
+					// go-fast-ooxml names a Word form field's.
+					b.Attrs[gofastcore.AttrField] = f.form.name
+				}
+				top.flow.after = append(top.flow.after, b)
+			}
 		}
-		top.flow.after = append(top.flow.after, r.fieldNote(code, r.groupLoc(at)))
+		if f.form != nil {
+			for _, b := range r.formBlocks(f.form, r.groupLoc(at)) {
+				r.deliver(top.flow, b)
+			}
+		}
 	}
 }
 

@@ -524,6 +524,17 @@ func (r *reader) word(t *token.Token) {
 		g.uprSkip = true
 	case "formfield":
 		r.openFormField(g)
+	case "fftype", "ffres", "ffdefres":
+		if ff := r.form; ff != nil && has {
+			switch name {
+			case "fftype":
+				ff.typ = v
+			case "ffres":
+				ff.res, ff.hasRes = v, true
+			default:
+				ff.defRes = v
+			}
+		}
 	case "ffname", "ffl":
 		if ff := r.form; ff != nil {
 			b := newBuf(4096)
@@ -584,30 +595,77 @@ func (c *chr) apply(st *style) {
 // maxChoices bounds the choices of one drop-down form field.
 const maxChoices = 1024
 
-// formField is the settings of a form field being read.
+// formField is the settings of a form field being read (\*\formfield).
 type formField struct {
 	name    string
 	choices []string
+	// typ is \fftype: 0 a text field, 1 a check box, 2 a drop-down list.
+	typ int32
+	// res is \ffres, the field's result (for a check box, 1 ticked and
+	// 0 not; 25 says the default, \ffdefres, is the result); hasRes says
+	// the file gives one.
+	res    int32
+	hasRes bool
+	defRes int32
 }
 
-// openFormField reads \*\formfield: the name of a drop-down form field and
-// the values it offers, which become a note of type choices.
+// checked reports whether the field is a ticked check box: its result,
+// or its default where the result is 25 or not given.
+func (ff *formField) checked() bool {
+	if ff.typ != 1 {
+		return false
+	}
+	if !ff.hasRes || ff.res == 25 {
+		return ff.defRes == 1
+	}
+	return ff.res == 1
+}
+
+// openFormField reads \*\formfield: a form field's name, the values a
+// drop-down list offers and the state of a check box. They belong to the
+// field whose instruction holds them, which gives them after its own note
+// (formBlocks); outside a field they are given where they are read.
 func (r *reader) openFormField(g *group) {
 	ff := &formField{}
 	r.form = ff
 	g.dest, g.buf = dWords, nil
+	var f *field
+	if n := len(r.fields); n > 0 && !r.fields[n-1].inResult {
+		f = r.fields[n-1]
+		f.form = ff
+	}
+	at := g.at
 	g.onClose = func() {
 		r.form = nil
-		if len(ff.choices) == 0 {
-			return
+		if f == nil {
+			for _, b := range r.formBlocks(ff, r.groupLoc(at)) {
+				r.deliver(r.top().flow, b)
+			}
 		}
-		b := gofastcore.Block{Kind: gofastcore.KindNote, Text: strings.Join(ff.choices, "\n"),
-			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteChoices}}
-		if ff.name != "" {
-			b.Attrs[gofastcore.AttrField] = ff.name
-		}
-		r.deliver(r.top().flow, b)
 	}
+}
+
+// formBlocks gives what a form field adds after its field's note, as
+// go-fast-ooxml gives a Word form field's: a drop-down list's values as
+// a note of type choices, and a ticked check box as a paragraph
+// "checked" with Attrs["control"] "checkbox", each with the field's name
+// in Attrs["field"] and at loc, the field's location.
+func (r *reader) formBlocks(ff *formField, loc gofastcore.Location) []gofastcore.Block {
+	var out []gofastcore.Block
+	if len(ff.choices) > 0 {
+		out = append(out, gofastcore.Block{Kind: gofastcore.KindNote, Text: strings.Join(ff.choices, "\n"), Loc: loc,
+			Attrs: map[string]string{gofastcore.AttrNoteType: gofastcore.NoteChoices}})
+	}
+	if ff.checked() {
+		out = append(out, gofastcore.Block{Kind: gofastcore.KindParagraph, Text: "checked", Loc: loc,
+			Attrs: map[string]string{"control": "checkbox"}})
+	}
+	if ff.name != "" {
+		for i := range out {
+			out[i].Attrs[gofastcore.AttrField] = ff.name
+		}
+	}
+	return out
 }
 
 // par ends a paragraph, or in a plain-text destination begins a new line.

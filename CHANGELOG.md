@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **WordArt text records its location.** The paragraphs of WordArt text (`gtextUNICODE`, of a shape or of a picture's `\picprop`), in the body and in a header, had no `Loc`; each now has the offset and length of the group of the shape or picture that draws it (`{\shp ...}`, `{\pict ...}`). `TestWordArtLoc`.
+- **A form check box gives its state and every form field its name**, as go-fast-ooxml gives a Word form field's. A ticked check box (`\fftype1` with `\ffres1`, or `\ffres25` or none with `\ffdefres1`) gives a `paragraph` `checked` with `Attrs["control"]` `checkbox` after its field's note; an unticked one gives nothing more. A form field's `field` note now carries its name (`\*\ffname`) in `Attrs["field"]`, a text field's and a check box's too. `\fftype`, `\ffres` and `\ffdefres` were not read. `TestFormFields`.
+- **A drop-down form field's `choices` note follows its field's note**, as go-fast-ooxml places it; it came before. It now records its location, the field's group, which it did not. `TestDropDown`.
+- The tracked-changes warning puts each count in the singular or plural by its number ("1 insertion, 1 deletion"), as go-fast-ooxml now words it; it said "1 insertions, 1 deletions". `TestTrackedMessage`.
+- The README's status line names v0.11.0 on go-fast-core v0.5.0; it named v0.10.2 on v0.4.5.
+
 ## v0.11.0
 
 - **The module moved to `github.com/go-fast-docs/go-fast-rtf`**, with the repository, which is now in the go-fast-docs organisation. Import it by its new path. Earlier versions stay available under the old path, `github.com/AOShei/go-fast-rtf`, from the Go module proxy.

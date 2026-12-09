@@ -295,9 +295,10 @@ type reader struct {
 	// read to its end.
 	damagedObjects int
 	// dde counts DDE and DDEAUTO fields, activeX ActiveX controls
-	// (\objocx): what asks another program to run; formMacros the macros
-	// form fields name to run on entry or exit (\ffentrymcr, \ffexitmcr);
-	// macroButtons MACROBUTTON fields, which run a macro when clicked;
+	// (\objocx): what asks another program to run; formMacros the form
+	// fields that name a macro to run on entry or exit (\ffentrymcr,
+	// \ffexitmcr); macroButtons MACROBUTTON fields, which run a macro when
+	// clicked (both fields that run a macro);
 	// scriptLinks HYPERLINK fields whose address runs a script.
 	dde, activeX    int
 	formMacros      int
@@ -1163,10 +1164,10 @@ func (r *reader) finish() {
 	if msg := gofastcore.ActiveContentMessage([]gofastcore.Active{
 		{N: r.dde, One: "DDE field", Many: "DDE fields"},
 		{N: r.activeX, One: "ActiveX control", Many: "ActiveX controls"},
-		{N: r.formMacros, One: "form field macro", Many: "form field macros"},
-		// Worded as go-fast-msbin and go-fast-ooxml word a MACROBUTTON
-		// field, and go-fast-odf a text:execute-macro field.
-		{N: r.macroButtons, One: "field that runs a macro", Many: "fields that run a macro"},
+		// Form fields with macros and MACROBUTTON fields, worded as
+		// go-fast-msbin and go-fast-ooxml word them, and go-fast-odf a
+		// text:execute-macro field.
+		{N: r.formMacros + r.macroButtons, One: "field that runs a macro", Many: "fields that run a macro"},
 		// Worded as go-fast-html words a link to such an address.
 		{N: r.scriptLinks, One: "address that runs a script (javascript:, vbscript:)", Many: "addresses that run a script (javascript:, vbscript:)"},
 	}); msg != "" {

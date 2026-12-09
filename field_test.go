@@ -58,6 +58,10 @@ func TestFieldWarnings(t *testing.T) {
 		{"script links", field(`hyperlink "VBScript:MsgBox(1)" \\o "Tip"`) + field(`HYPERLINK \\h "javascript:x"`), 0, 2},
 		{"place link", field(`HYPERLINK \\l "javascript"`), 0, 0},
 		{"web link", field(`HYPERLINK "https://example.org/"`), 0, 0},
+		{"database", field(`DATABASE \\d "C:\\\\data\\\\orders.mdb" \\s "SELECT * FROM Orders"`), 1, 0},
+		{"referenced document", field(`RD "chapter2.doc" \\f`) + field(`rd chapter3.doc`), 2, 0},
+		// Counted by the \objocx object of its result, not its instruction.
+		{"control", field(`CONTROL Forms.CommandButton.1 \\s`), 0, 0},
 		{"other fields", field(`PAGE`) + field(`HYPERLINK "https://example.com/"`) + field(`MERGEFIELD DDE`), 0, 0},
 		// Nested fields count once each, by their own instruction.
 		{"nested", field(`IF x = 1 ` + field(`INCLUDETEXT "a.doc"`) + ` ""`), 1, 0},

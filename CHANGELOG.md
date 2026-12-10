@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.12.0
 
 - Pins go-fast-core v0.6.4 (from v0.6.1). Its v0.6.2 to v0.6.4 change the XML scanner (`xmlscan`), the package reader (`opc`) and `charset.Reader`, none of which this library uses, and nothing else it uses: over the 94 RTF files of the corpus (70 development, 24 held out), output is byte for byte the same as with v0.6.1: JSON at the default limits and with `-spans -images data`, at four values of `MaxDecodedBytes` from 1,000 to 1,000,000 bytes, Markdown with `-stored -furniture -loc-markers`, and text.
 - Pins go-fast-core v0.6.1, which the entries below use.
@@ -12,7 +12,7 @@
 - **A form check box gives its state and every form field its name**, as go-fast-ooxml gives a Word form field's. A ticked check box (`\fftype1` with `\ffres1`, or `\ffres25` or none with `\ffdefres1`) gives a `paragraph` `checked` with `Attrs["control"]` `checkbox` after its field's note; an unticked one gives nothing more. A form field's `field` note now carries its name (`\*\ffname`) in `Attrs["field"]`, a text field's and a check box's too. `\fftype`, `\ffres` and `\ffdefres` were not read. `TestFormFields`.
 - **A drop-down form field's `choices` note follows its field's note**, as go-fast-ooxml places it; it came before. It now records its location, the field's group, which it did not. `TestDropDown`.
 - The tracked-changes warning puts each count in the singular or plural by its number ("1 insertion, 1 deletion"), as go-fast-ooxml now words it; it said "1 insertions, 1 deletions". `TestTrackedMessage`.
-- The README's status line names v0.11.0 on go-fast-core v0.5.0; it named v0.10.2 on v0.4.5.
+- The README's status line names v0.12.0 on go-fast-core v0.6.4; it named v0.10.2 on v0.4.5.
 
 ## v0.11.0
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Pins go-fast-core v0.6.6 (from v0.6.4); the output is unchanged.** v0.6.6 declares the fields of `Block`, `Span` and `Part` in the order that leaves the least padding: a `Block` takes 256 bytes (248 with v0.6.4; v0.6.5's `Location.PageLabel`, a string this library does not fill, made it 264), a `Span` 56 where it took 64, and a `Part` 112 where it took 120. core's `AppendJSON` and `JSONWriter`, which the command writes with, write the keys in the order of the schema as before; `encoding/json` on a document now gives the same keys and values in another order. v0.6.6 also adds the stored kind `master`, which this library does not give. Over the shared corpus's RTF files (70 development, 24 held out), JSON with default options, against the main branch: byte for byte the same, exit statuses and messages too, the held-out files compared by hash.
+
 ## v0.12.0
 
 - Pins go-fast-core v0.6.4 (from v0.6.1). Its v0.6.2 to v0.6.4 change the XML scanner (`xmlscan`), the package reader (`opc`) and `charset.Reader`, none of which this library uses, and nothing else it uses: over the 94 RTF files of the corpus (70 development, 24 held out), output is byte for byte the same as with v0.6.1: JSON at the default limits and with `-spans -images data`, at four values of `MaxDecodedBytes` from 1,000 to 1,000,000 bytes, Markdown with `-stored -furniture -loc-markers`, and text.

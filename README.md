@@ -5,7 +5,7 @@ into the shared go-fast document model,
 [`gofastcore.Document`](https://github.com/go-fast-docs/go-fast-core). Standard
 library and go-fast modules only.
 
-**Status: v0.12.0 (2026-12-10), on go-fast-core v0.6.4 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md).
+**Status: v0.12.0 (2026-12-10), on go-fast-core v0.6.4 (schema 0.4).** See [CHANGELOG.md](CHANGELOG.md). Changes not yet released are in [`changelog.d`](changelog.d), one file for each.
 
 **Speed and memory.** Against the Python and Rust tools in use, on 1,250 RTF files from Common Crawl, see [`bench/`](bench/README.md). Go's garbage collector can be given more memory for less work with `GOGC` in the environment (or `debug.SetGCPercent` in a program); the library and its command keep Go's default, 100. The 1,250 files (241 MB), each read from disk as a pipeline does (wall time, peak memory), measured with v0.10.1 on 2026-12-05; go-fast-rtf is the fastest of the tools measured with one worker and level with the `rtf-parser` crate with 24 (0.17 s against 0.16 s; `rtf-parser` fails on 45 files), with the highest accuracy:
 
